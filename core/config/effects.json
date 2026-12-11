@@ -1,0 +1,261 @@
+{
+  "maxLevel": 5,
+  "defs": {
+    "force": {
+      "stat": "dmg",
+      "step": 0.1,
+      "mode": "mult",
+      "name": "Force",
+      "icon": "💪",
+      "good": true,
+      "desc": "+10 % de dégâts par niveau"
+    },
+    "faiblesse": {
+      "stat": "dmg",
+      "step": -0.1,
+      "mode": "mult",
+      "name": "Faiblesse",
+      "icon": "🥀",
+      "good": false,
+      "desc": "−10 % de dégâts par niveau"
+    },
+    "vitesse": {
+      "stat": "speed",
+      "step": 0.1,
+      "mode": "mult",
+      "name": "Vitesse",
+      "icon": "💨",
+      "good": true,
+      "desc": "+10 % de vitesse par niveau"
+    },
+    "lenteur": {
+      "stat": "speed",
+      "step": -0.1,
+      "mode": "mult",
+      "name": "Lenteur",
+      "icon": "🐌",
+      "good": false,
+      "desc": "−10 % de vitesse par niveau"
+    },
+    "endurance": {
+      "stat": "endu",
+      "step": 0.2,
+      "mode": "mult",
+      "name": "Endurance",
+      "icon": "🫁",
+      "good": true,
+      "desc": "+20 % d'endurance max par niveau"
+    },
+    "fatigue": {
+      "stat": "endu",
+      "step": -0.1,
+      "mode": "mult",
+      "name": "Fatigue",
+      "icon": "😮‍💨",
+      "good": false,
+      "desc": "−10 % d'endurance max par niveau"
+    },
+    "souffle": {
+      "stat": "stamRegen",
+      "step": 0.2,
+      "mode": "mult",
+      "name": "Second souffle",
+      "icon": "🌬️",
+      "good": true,
+      "desc": "+20 % de récupération d'endurance par niveau"
+    },
+    "essoufflement": {
+      "stat": "stamRegen",
+      "step": -0.15,
+      "mode": "mult",
+      "name": "Essoufflement",
+      "icon": "🥵",
+      "good": false,
+      "desc": "−15 % de récupération d'endurance par niveau"
+    },
+    "vitalite": {
+      "stat": "hp",
+      "step": 0.1,
+      "mode": "mult",
+      "name": "Vitalité",
+      "icon": "❤️",
+      "good": true,
+      "desc": "+10 % de PV max par niveau"
+    },
+    "fragilite": {
+      "stat": "hp",
+      "step": -0.1,
+      "mode": "mult",
+      "name": "Fragilité",
+      "icon": "💔",
+      "good": false,
+      "desc": "−10 % de PV max par niveau"
+    },
+    "resistance": {
+      "stat": "taken",
+      "step": -0.08,
+      "mode": "mult",
+      "name": "Résistance",
+      "icon": "🛡️",
+      "good": true,
+      "desc": "−8 % de dégâts subis par niveau"
+    },
+    "vulnerabilite": {
+      "stat": "taken",
+      "step": 0.1,
+      "mode": "mult",
+      "name": "Vulnérabilité",
+      "icon": "🎯",
+      "good": false,
+      "desc": "+10 % de dégâts subis par niveau"
+    },
+    "regeneration": {
+      "stat": "regen",
+      "step": 0.4,
+      "mode": "add",
+      "name": "Régénération",
+      "icon": "✨",
+      "good": true,
+      "desc": "+0,4 PV par seconde et par niveau"
+    },
+    "fletrissement": {
+      "stat": "natRegen",
+      "step": -0.2,
+      "mode": "mult",
+      "name": "Flétrissement",
+      "icon": "🩸",
+      "good": false,
+      "desc": "−20 % de régénération naturelle par niveau"
+    },
+    "vision": {
+      "stat": "vis",
+      "step": 3,
+      "mode": "add",
+      "name": "Vision",
+      "icon": "👁️",
+      "good": true,
+      "desc": "+3 de vision nocturne par niveau"
+    },
+    "cecite": {
+      "stat": "vis",
+      "step": -3,
+      "mode": "add",
+      "name": "Cécité",
+      "icon": "🌫️",
+      "good": false,
+      "desc": "−3 de vision nocturne par niveau"
+    },
+    "chance": {
+      "stat": "luck",
+      "step": 0.08,
+      "mode": "add",
+      "name": "Chance",
+      "icon": "🍀",
+      "good": true,
+      "desc": "+8 % de chance par niveau"
+    },
+    "malchance": {
+      "stat": "luck",
+      "step": -0.08,
+      "mode": "add",
+      "name": "Malchance",
+      "icon": "🪦",
+      "good": false,
+      "desc": "−8 % de chance par niveau"
+    }
+  },
+  "caps": {
+    "dmg": [
+      0.25,
+      2.5
+    ],
+    "speed": [
+      0.4,
+      1.8
+    ],
+    "endu": [
+      0.25,
+      3
+    ],
+    "stamRegen": [
+      0.1,
+      3
+    ],
+    "hp": [
+      0.4,
+      2
+    ],
+    "taken": [
+      0.3,
+      2
+    ],
+    "regen": [
+      0,
+      3
+    ],
+    "natRegen": [
+      0,
+      1
+    ],
+    "vis": [
+      -15,
+      15
+    ],
+    "luck": [
+      -0.5,
+      0.5
+    ]
+  },
+  "passives": [
+    {
+      "src": "loup-nuit",
+      "when": {
+        "role": "loup",
+        "form": "wolf",
+        "phase": [
+          "night"
+        ]
+      },
+      "effects": [
+        [
+          "force",
+          2
+        ],
+        [
+          "vitesse",
+          3
+        ],
+        [
+          "endurance",
+          5
+        ],
+        [
+          "resistance",
+          5
+        ]
+      ]
+    },
+    {
+      "src": "loup-jour",
+      "when": {
+        "role": "loup",
+        "form": "wolf",
+        "phase": [
+          "assembly",
+          "day",
+          "council"
+        ]
+      },
+      "effects": [
+        [
+          "faiblesse",
+          3
+        ],
+        [
+          "fatigue",
+          5
+        ]
+      ]
+    }
+  ]
+}

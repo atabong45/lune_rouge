@@ -1,0 +1,19 @@
+services:
+  lune-rouge:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      - lr-data:/data
+    environment:
+      # Administration (générer avec : npm run admin:hash -- <identifiant> <mot de passe>)
+      ADMIN_USER: ${ADMIN_USER:-}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:-}
+      # Mettre à 1 si un proxy (Nginx, Cloudflare) est devant le serveur
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      # Origines autorisées pour le WebSocket, séparées par des virgules (vide = toutes)
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+volumes:
+  lr-data:

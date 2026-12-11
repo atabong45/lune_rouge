@@ -1,0 +1,8 @@
+// Libellés des règles du monde, partagés par l'écran de salon et la page d'administration.
+export const RULE_LABELS: Record<string, string> = {
+  maxPlayers: 'Joueurs maximum', botTarget: 'Taille de partie visée avec les bots', fillBots: 'Compléter avec des bots (0/1)', wolfRatio: 'Ratio de loups par joueur',
+  zonesPerPlayer: 'Zones par joueur', density: 'Densité des liaisons entre zones', maxNeighbors: 'Voisins maximum par zone',
+  oreCuivre: 'Cuivre (multiplicateur)', oreFer: 'Fer (multiplicateur)', oreDiamant: 'Diamant (multiplicateur)', oreNetherite: 'Netherite (multiplicateur)',
+  day1Len: 'Durée du jour 1 (s)', dayLen: 'Durée d\'un jour (s)', nightLen: 'Durée de la nuit (s)', councilLen: 'Durée du Conseil (s)', assemblyLen: 'Durée de l\'assemblée (s)',
+  cycleLimit: 'Nombre de jours maximum', foodHeal: 'Soin de la nourriture (multiplicateur)', botFood: 'Les bots mangent (0/1)'
+};

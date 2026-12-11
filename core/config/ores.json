@@ -1,0 +1,113 @@
+{
+  "ore": {
+    "cuivre": {
+      "minTool": 0,
+      "hard": 2.2,
+      "yield": [
+        2,
+        3
+      ],
+      "respawn": 300
+    },
+    "fer": {
+      "minTool": 0,
+      "hard": 3.0,
+      "yield": [
+        2,
+        3
+      ],
+      "respawn": 180
+    },
+    "diamant": {
+      "minTool": 1,
+      "hard": 4.5,
+      "yield": [
+        1,
+        2
+      ],
+      "respawn": 480
+    },
+    "netherite": {
+      "minTool": 2,
+      "hard": 6.0,
+      "yield": [
+        1,
+        2
+      ],
+      "respawn": 720
+    }
+  },
+  "oreTable": {
+    "plaine": {
+      "cuivre": 1
+    },
+    "foret": {
+      "cuivre": 0.6,
+      "fer": 0.4
+    },
+    "desert": {
+      "fer": 0.7,
+      "diamant": 0.3
+    },
+    "montagne": {
+      "cuivre": 0.15,
+      "fer": 0.6,
+      "diamant": 0.25
+    },
+    "neige": {
+      "fer": 0.6,
+      "diamant": 0.4
+    },
+    "volcan": {
+      "diamant": 0.55,
+      "netherite": 0.45
+    },
+    "lac": {
+      "cuivre": 1
+    }
+  },
+  "veinSize": {
+    "cuivre": [
+      2,
+      3
+    ],
+    "fer": [
+      2,
+      3
+    ],
+    "diamant": [
+      1,
+      2
+    ],
+    "netherite": [
+      1,
+      2
+    ]
+  },
+  "veinMult": {
+    "cuivre": 0.5,
+    "fer": 1.3,
+    "diamant": 1,
+    "netherite": 1
+  },
+  "tree": {
+    "time": 3.0,
+    "yield": [
+      2,
+      3
+    ],
+    "regrow": 180
+  },
+  "bush": {
+    "time": 0.8,
+    "yield": [
+      2,
+      3
+    ],
+    "regrow": 120
+  },
+  "pick": {
+    "time": 0.35,
+    "regrow": 150
+  }
+}

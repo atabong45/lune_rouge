@@ -1,0 +1,30 @@
+{
+  "villageois": {
+    "id": "villageois",
+    "name": "Villageois",
+    "camp": "village",
+    "icon": "🧑‍🌾",
+    "desc": "Pas de pouvoir spécial : équipe-toi, observe, et démasque les loups au Conseil."
+  },
+  "loup": {
+    "id": "loup",
+    "name": "Loup-garou",
+    "camp": "loups",
+    "icon": "🐺",
+    "desc": "Le jour tu te fonds dans le village. La nuit, transforme-toi et chasse. Élimine tous les villageois."
+  },
+  "voyante": {
+    "id": "voyante",
+    "name": "Voyante",
+    "camp": "village",
+    "icon": "🔮",
+    "desc": "Chaque nuit, tu peux découvrir le camp d'un joueur. Guide le village sans te faire dévorer."
+  },
+  "chasseur": {
+    "id": "chasseur",
+    "name": "Chasseur",
+    "camp": "village",
+    "icon": "🏹",
+    "desc": "Quand tu meurs, tu emportes un joueur avec toi d'un dernier tir."
+  }
+}

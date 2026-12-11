@@ -1,0 +1,180 @@
+{
+  "baseHp": 30,
+  "sprintMin": 0.2,
+  "fistDmg": 3,
+  "hitInterval": {
+    "human": 0.6,
+    "wolf": 0.7
+  },
+  "botFoodHeal": 8,
+  "swordDmg": [
+    6,
+    9,
+    14
+  ],
+  "toolMaxDur": [
+    70,
+    130,
+    260
+  ],
+  "toolSpeed": [
+    1.5,
+    2.4,
+    3.5
+  ],
+  "armorMaxDur": [
+    110,
+    190,
+    340,
+    520
+  ],
+  "armorStats": [
+    {
+      "hp": 8,
+      "def": 0.18,
+      "spd": 0,
+      "force": 0,
+      "luck": 0.1
+    },
+    {
+      "hp": 14,
+      "def": 0.3,
+      "spd": -0.03,
+      "force": 0,
+      "luck": 0
+    },
+    {
+      "hp": 20,
+      "def": 0.43,
+      "spd": 0.03,
+      "force": 0.1,
+      "luck": 0.1
+    },
+    {
+      "hp": 28,
+      "def": 0.55,
+      "spd": 0.05,
+      "force": 0.2,
+      "luck": 0.15
+    }
+  ],
+  "food": {
+    "baie": {
+      "heal": 2,
+      "regen": 0
+    },
+    "viande_crue": {
+      "heal": 1,
+      "regen": 0
+    },
+    "viande_cuite": {
+      "heal": 8,
+      "regen": 14
+    }
+  },
+  "cycle": {
+    "dayLen": 240,
+    "day1Len": 420,
+    "nightLen": 120,
+    "councilLen": 40,
+    "assemblyLen": 40,
+    "cycleLimit": 7
+  },
+  "cfgSpec": {
+    "maxPlayers": [
+      30,
+      4,
+      30
+    ],
+    "wolfRatio": [
+      0.25,
+      0.1,
+      0.45
+    ],
+    "zonesPerPlayer": [
+      1.5,
+      0.8,
+      3
+    ],
+    "density": [
+      0.6,
+      0,
+      1
+    ],
+    "maxNeighbors": [
+      5,
+      3,
+      5
+    ],
+    "oreCuivre": [
+      1,
+      0,
+      3
+    ],
+    "oreFer": [
+      1,
+      0,
+      3
+    ],
+    "oreDiamant": [
+      1,
+      0,
+      3
+    ],
+    "oreNetherite": [
+      1,
+      0,
+      3
+    ],
+    "dayLen": [
+      240,
+      60,
+      900
+    ],
+    "day1Len": [
+      420,
+      60,
+      1200
+    ],
+    "nightLen": [
+      120,
+      30,
+      600
+    ],
+    "councilLen": [
+      40,
+      15,
+      180
+    ],
+    "assemblyLen": [
+      40,
+      5,
+      180
+    ],
+    "cycleLimit": [
+      7,
+      2,
+      20
+    ],
+    "foodHeal": [
+      1,
+      0,
+      3
+    ],
+    "botFood": [
+      1,
+      0,
+      1
+    ],
+    "fillBots": [
+      1,
+      0,
+      1
+    ],
+    "botTarget": [
+      8,
+      4,
+      30
+    ]
+  }
+}

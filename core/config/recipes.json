@@ -1,0 +1,81 @@
+{
+  "armorBaseUnits": [
+    5,
+    8,
+    7,
+    4
+  ],
+  "armorTierMult": [
+    0.8,
+    1,
+    1,
+    0.5
+  ],
+  "toolCosts": {
+    "epee": [
+      {
+        "branche": 2,
+        "caillou": 4
+      },
+      {
+        "bois": 2,
+        "fer": 3
+      },
+      {
+        "bois": 2,
+        "diamant": 3
+      }
+    ],
+    "default": [
+      {
+        "branche": 3,
+        "caillou": 3
+      },
+      {
+        "bois": 2,
+        "fer": 3
+      },
+      {
+        "bois": 2,
+        "diamant": 3
+      }
+    ]
+  },
+  "misc": [
+    {
+      "id": "cook",
+      "cat": "divers",
+      "out": "viande_cuite",
+      "n": 1,
+      "cost": {
+        "viande_crue": 1
+      },
+      "fire": true,
+      "label": "Cuire une viande",
+      "icon": "🍖"
+    },
+    {
+      "id": "place_campfire",
+      "cat": "divers",
+      "place": "campfire",
+      "cost": {
+        "bois": 3,
+        "caillou": 2
+      },
+      "label": "Feu de camp",
+      "icon": "🔥"
+    },
+    {
+      "id": "place_forge",
+      "cat": "divers",
+      "place": "forge",
+      "cost": {
+        "caillou": 6,
+        "bois": 4,
+        "cuivre": 3
+      },
+      "label": "Forge de camp",
+      "icon": "⚒️"
+    }
+  ]
+}

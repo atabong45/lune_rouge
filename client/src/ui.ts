@@ -1,0 +1,624 @@
+// @ts-nocheck — interface (HUD, sac, carte, Conseil et tchat), héritée de la V1. Elle lit le miroir de jeu tenu par play.ts
+// et envoie toutes les actions à l'hôte par P.send : elle ne modifie jamais l'état du jeu elle-même.
+import { LR } from '../../core/lr';
+import '../../core/index';
+import './play';
+/* Lune Rouge — interface : HUD, commandes tactiles/clavier, sac, fabrication, carte, Conseil, pouvoirs, menu, fin. */
+  var D = LR.D, R = LR.Rules, Inv = LR.Inv, P = LR.Play, Sfx = LR.Sfx;
+  var UI = LR.UI = { mode: 'menu', timeScale: 1 };
+  var G = null, me = null, hooks = {};
+  var $ = function (id) { return document.getElementById(id); };
+  var el = {};
+  var packMode = false, bagTab = 'inv', bagSel = null, craftCat = 'all', lastTap = 0, hpPrev = -1, lastPhaseSoon = false, mapKind = 'view', mapHit = [], powerKind = '', lastLogId = 0, councilLogFrom = 0, endTimer = 0;
+  var feedItems = [], bannerT = 0, hudAcc = 0, mapAcc = 0, lastCouncilKey = '';
+
+  function gem(a, b, c, d, shape) {
+    var p = shape === 'bar' ? ['5,9 19,9 22,18 2,18', '5,9 19,9 17,6 7,6', '19,9 22,18 17,6', '5,9 2,18 7,6'] : shape === 'nug' ? ['4,10 11,3 19,6 21,14 14,21 6,19', '4,10 11,3 12,11', '11,3 19,6 12,11', '21,14 14,21 12,11 19,6'] :
+      shape === 'shard' ? ['3,20 8,5 12,14 15,2 21,20', '8,5 12,14 7,20 3,20', '15,2 21,20 13,20 12,14', '12,14 13,20 7,20'] : ['12,2 21,9 12,22 3,9', '12,2 21,9 12,10', '12,2 3,9 12,10', '21,9 12,22 12,10'];
+    return '<svg class="gem" viewBox="0 0 24 24"><polygon points="' + p[0] + '" fill="' + a + '" stroke="rgba(0,0,0,.45)" stroke-width="1"/><polygon points="' + p[1] + '" fill="' + b + '"/><polygon points="' + p[2] + '" fill="' + c + '"/><polygon points="' + p[3] + '" fill="' + d + '"/><circle cx="9" cy="8" r="1.3" fill="#fff" opacity=".85"/></svg>';
+  }
+  var GEMS = { cuivre: gem('#d9762f', '#ffb37a', '#f08c44', '#a8521a', 'nug'), fer: gem('#aeb6bf', '#f1f4f7', '#d3d9df', '#7d8791', 'bar'), diamant: gem('#2fd6d0', '#b9fffb', '#6ff0ea', '#149c97', 'gem'), netherite: gem('#3a2a46', '#8a5aa8', '#5b3f72', '#1d1424', 'shard') };
+  function ico(id) { return GEMS[id] || D.ITEMS[id].icon; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function hex(n) { return '#' + ('000000' + n.toString(16)).slice(-6); }
+  function mmss(t) { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }
+  function show(e, on) { e.classList.toggle('hidden', !on); }
+
+  // ---------- Initialisation ----------
+  UI.init = function (h) {
+    hooks = h || {};
+    ['hud', 'hpFill', 'hpTxt', 'stFill', 'statTxt', 'phaseTxt', 'zoneTxt', 'roleChip', 'feed', 'warn', 'banner', 'toasts', 'progress', 'progFill', 'ctx',
+      'bAct', 'bAtk', 'bDodge', 'bEat', 'bRole', 'bAcc', 'cTitle', 'cScope', 'cClose', 'cInput', 'cSend', 'cQuick', 'cPack', 'stBar', 'fxBar', 'bBag', 'bMap', 'bFull', 'specbar', 'specName', 'specNext', 'specFast', 'stick', 'knob', 'vig', 'fade',
+      'bag', 'bagClose', 'forgeTag', 'colEq', 'colInv', 'colCraft', 'hpBar', 'hpLag', 'bSnd', 'bSndM', 'bHelp', 'help', 'helpClose', 'segN', 'segRole', 'eatN', 'rotate', 'rotOff', 'map', 'mapc', 'mapHint', 'mapTitle', 'mapClose', 'council', 'cList', 'cLog', 'cTimer', 'cAbst',
+      'power', 'powerTitle', 'powerHint', 'powerList', 'powerClose', 'menu', 'bPlay', 'inName', 'reveal', 'revealCard', 'end', 'endCard', 'c'
+    ].forEach(function (id) { el[id] = $(id); });
+    bindInputs();
+    function seg(box) { each(box, '.chip', function (c) { c.onclick = function () { each(box, '.chip', function (o) { o.classList.remove('on'); }); c.classList.add('on'); Sfx.init(); Sfx.play('click'); }; }); }
+    function segVal(box) { var c = box.querySelector('.chip.on'); return c ? c.getAttribute('data-v') : null; }
+    seg(el.segN); seg(el.segRole);
+    el.bPlay.onclick = function () {
+      Sfx.init(); Sfx.play('open');
+      var o = { name: (el.inName.value || 'Joueur').trim().slice(0, 14) || 'Joueur', n: +segVal(el.segN) || 8, role: segVal(el.segRole) || 'random' };
+      try { localStorage.setItem('lr_name', o.name); } catch (e) { }
+      if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) { try { var d = document.documentElement; if (d.requestFullscreen && !document.fullscreenElement) d.requestFullscreen().then(function () { try { screen.orientation.lock('landscape').catch(function () { }); } catch (e) { } }).catch(function () { }); } catch (e) { } }
+      hooks.start && hooks.start(o);
+    };
+    el.bHelp.onclick = function () { Sfx.init(); Sfx.play('open'); el.help.classList.add('on'); };
+    el.helpClose.onclick = function () { Sfx.play('close'); el.help.classList.remove('on'); };
+    el.rotOff.onclick = function () { el.rotate.classList.add('off'); };
+    function sndBtn() { el.bSnd.textContent = el.bSndM.textContent = Sfx.muted ? '🔇' : '🔊'; }
+    el.bSnd.onclick = el.bSndM.onclick = function () { Sfx.init(); Sfx.setMuted(!Sfx.muted); sndBtn(); if (!Sfx.muted) Sfx.play('click'); };
+    sndBtn();
+    try { var nm = localStorage.getItem('lr_name'); if (nm) el.inName.value = nm; } catch (e) { }
+    el.bagClose.onclick = closePanels; el.powerClose.onclick = closePanels;
+    el.mapClose.onclick = function () { if (mapKind === 'border') { P.returnFromBorder(); } closePanels(); };
+    el.bBag.onclick = function () { UI.openBag('inv'); };
+    el.bMap.onclick = function () { UI.openMap('view'); };
+    el.bAcc.onclick = function () { UI.openChat(); };
+    el.cClose.onclick = closePanels;
+    el.cSend.onclick = function () { sendChat(); };
+    el.cInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sendChat(); } else if (e.key === 'Escape' && UI.mode === 'chat') { el.cInput.blur(); closePanels(); } e.stopPropagation(); });
+    el.cPack.onclick = function () { packMode = !packMode; renderCouncil(true); };
+    each(el.cQuick, '[data-q]', function (b) { b.onclick = function () { sendChat(b.getAttribute('data-q')); }; });
+    el.bFull.onclick = function () { try { var d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen(); } catch (e) { } };
+    el.specNext.onclick = function () { P.nextSpectate(); };
+    el.specFast.onclick = function () { UI.timeScale = UI.timeScale === 1 ? 3 : 1; el.specFast.textContent = UI.timeScale === 1 ? '⏩ ×3' : '⏸ ×1'; };
+    el.roleChip.onclick = function () { if (me) UI.toast(D.ROLES[me.role].icon + ' ' + D.ROLES[me.role].name + ' — ' + D.ROLES[me.role].desc, ''); };
+    el.cAbst.onclick = function () { if (G && G.council) { P.send({ t: 'vote', id: -1 }); } };
+    el.map.addEventListener('pointerdown', function (e) { if (e.target === el.mapc) mapClick(e); });
+  };
+
+  UI.attach = function (game) {
+    G = game; me = G.human; lastLogId = G.seq; feedItems = []; el.feed.innerHTML = ''; bagSel = null; bagTab = 'inv'; UI.timeScale = 1;
+    el.specFast.textContent = '⏩ ×3'; lastCouncilKey = ''; el.specFast.style.display = G.solo ? '' : 'none';
+    clearTimeout(endTimer);
+    show(el.hud, false); UI.mode = 'reveal'; hpPrev = -1; craftCat = 'all';
+    el.menu.classList.remove('on'); el.end.classList.remove('on');
+    var role = D.ROLES[me.role], allies = '';
+    if (me.role === 'loup') {
+      var w = G.players.filter(function (p) { return me.knows[p.id] === 'loup' && p.id !== me.id; });
+      allies = w.length ? '<p>Ta meute : ' + w.map(function (p) { return '<span class="tag w">' + esc(p.name) + '</span>'; }).join('') + '</p>' : '<p>Tu es le seul loup-garou. Sois prudent.</p>';
+    }
+    el.revealCard.innerHTML = '<div class="big">' + role.icon + '</div><h2>' + role.name + '</h2><span class="tag ' + (role.camp === 'loups' ? 'w' : 'v') + '">' + (role.camp === 'loups' ? 'Camp des loups-garous' : 'Camp du village') + '</span>' +
+      '<p style="font-size:14px;line-height:1.5">' + role.desc + '</p>' + allies +
+      '<div class="tip"><b>Jour 1 (7 min) :</b> assemblée au village, puis exploration, puis premier Conseil. Un village de ' + G.n + ' joueurs, un monde de ' + G.world.zones.length + ' zones.<br>' +
+      (me.role === 'loup' ? '<b>Astuce :</b> fabrique vite une épée : transformé, tu frappes avec sa force (+20 % la nuit). À l\'aube, fuis et redeviens humain.' : me.role === 'voyante' ? '<b>Astuce :</b> chaque nuit, utilise 🔮 pour connaître le camp d\'un joueur, puis révèle-le au Conseil.' : me.role === 'chasseur' ? '<b>Astuce :</b> équipe-toi bien : si tu meurs, tu choisis qui t\'accompagne.' : '<b>Astuce :</b> reste en groupe, parle dans le tchat (💬) et surveille qui s\'éloigne.') + '</div>' +
+      '<button class="btn pri" id="bGo" style="width:100%;padding:12px;font-size:16px">Entrer dans le village</button>';
+    el.reveal.classList.add('on');
+    Sfx.play(me.role === 'loup' ? 'growl' : 'vision');
+    $('bGo').onclick = function () { Sfx.play('day'); el.reveal.classList.remove('on'); UI.mode = 'play'; show(el.hud, true); UI.banner('🏡 Assemblée du village', 'Faites connaissance : le tchat est ouvert à tous'); setTimeout(function () { if (G && UI.mode === 'play' && G.phase === 'assembly') UI.openChat(); }, 1400); };
+    updateHud(0, true);
+  };
+
+  UI.showMenu = function () {
+    G = null; me = null; UI.mode = 'menu'; show(el.hud, false); closeAllPanels(); hooks.menu && hooks.menu();
+    el.end.classList.remove('on'); el.reveal.classList.remove('on'); el.menu.classList.add('on');
+  };
+
+  // ---------- Commandes ----------
+  var keys = {};
+  function bindInputs() {
+    var cv = el.c, look = null, stick = null, tap = null;
+    function over(e) { return e.target !== cv; }
+    cv.addEventListener('pointerdown', function (e) {
+      if (UI.mode !== 'play' && UI.mode !== 'bag') return;
+      try { cv.setPointerCapture(e.pointerId); } catch (x) { }
+      var isTouch = e.pointerType === 'touch';
+      if (isTouch) P.input.touch = true;
+      if (isTouch && e.clientX < window.innerWidth * 0.45 && !stick) {
+        stick = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        el.stick.style.display = 'block'; el.stick.style.left = e.clientX + 'px'; el.stick.style.top = e.clientY + 'px'; el.knob.style.transform = 'translate(0,0)';
+      } else if (!look) {
+        look = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, touch: isTouch };
+      }
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (stick && e.pointerId === stick.id) {
+        var dx = e.clientX - stick.x, dy = e.clientY - stick.y, r = 46, l = Math.hypot(dx, dy), k = l > r ? r / l : 1;
+        el.knob.style.transform = 'translate(' + (dx * k) + 'px,' + (dy * k) + 'px)';
+        P.input.touchMx = Math.max(-1, Math.min(1, dx / r)); P.input.touchMz = Math.max(-1, Math.min(1, -dy / r));
+      } else if (look && e.pointerId === look.id) {
+        var ddx = e.clientX - look.x, ddy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY; look.moved += Math.abs(ddx) + Math.abs(ddy);
+        if (UI.mode === 'play' || e.pointerType === 'mouse') P.look(ddx, ddy);
+      }
+    });
+    function up(e) {
+      if (stick && e.pointerId === stick.id) { stick = null; el.stick.style.display = 'none'; P.input.touchMx = 0; P.input.touchMz = 0; }
+      if (look && e.pointerId === look.id) {
+        if (!look.touch && look.moved < 6 && UI.mode === 'play') P.attack();
+        look = null;
+      }
+    }
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', function (e) { e.preventDefault(); P.zoom(e.deltaY * 0.01); }, { passive: false });
+    cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    function hold(id, fn) {
+      el[id].addEventListener('pointerdown', function (e) { e.preventDefault(); if (e.pointerType === 'touch') P.input.touch = true; fn(); });
+    }
+    hold('bAct', function () { P.action(); });
+    hold('bAtk', function () { P.attack(); });
+    hold('bDodge', function () { P.dodge(); });
+    hold('bEat', function () { P.eat(); });
+    hold('bRole', roleAction);
+
+    window.addEventListener('keydown', function (e) {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+      var k = e.key.toLowerCase();
+      keys[k] = true;
+      if (!G || UI.mode === 'menu' || UI.mode === 'reveal' || UI.mode === 'end') return;
+      if (k === 'escape') { if (UI.mode === 'map' && mapKind === 'border') return; if (UI.mode !== 'council' && UI.mode !== 'power') closePanels(); return; }
+      if ((k === 'enter' || k === 'c') && UI.mode === 'play') { e.preventDefault(); UI.openChat(); return; }
+      if (k === 'i' || k === 'b') { UI.mode === 'bag' ? closePanels() : (UI.mode === 'play' && UI.openBag('inv')); return; }
+      if (UI.mode === 'chat') return;
+      if (k === 'm') { UI.mode === 'map' && mapKind === 'view' ? closePanels() : (UI.mode === 'play' && UI.openMap('view')); return; }
+      if (UI.mode !== 'play') return;
+      if (k === 'e') P.action(); else if (k === 'f') P.attack(); else if (k === ' ') { P.dodge(); e.preventDefault(); }
+      else if (k === 'r') P.eat(); else if (k === 't' || k === 'v') roleAction();
+      if (k.indexOf('arrow') === 0) e.preventDefault();
+    });
+    window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+    window.addEventListener('blur', function () { keys = {}; });
+  }
+  function roleAction() {
+    if (!G || !me || !me.alive || UI.mode !== 'play') return;
+    if (me.role === 'loup' && (G.phase === 'night' || me.form === 'wolf')) P.transform();
+    else if (me.role === 'voyante' && G.phase === 'night' && !G.inspected) openPower('vision');
+  }
+  function pollMove() {
+    var mx = 0, mz = 0;
+    if (keys.arrowleft || keys.q || keys.a) mx -= 1;
+    if (keys.arrowright || keys.d) mx += 1;
+    if (keys.arrowup || keys.z || keys.w) mz += 1;
+    if (keys.arrowdown || keys.s) mz -= 1;
+    if (mx || mz) { P.input.mx = mx; P.input.mz = mz; }
+    else { P.input.mx = P.input.touchMx || 0; P.input.mz = P.input.touchMz || 0; }
+    P.input.sprint = !!keys.shift;
+  }
+
+  // ---------- Toasts / bannières ----------
+  UI.toast = function (t, k) {
+    var d = document.createElement('div'); d.className = 'toast ' + (k || ''); d.textContent = t;
+    el.toasts.appendChild(d);
+    while (el.toasts.children.length > 4) el.toasts.removeChild(el.toasts.firstChild);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 3600);
+  };
+  UI.banner = function (t, sub) {
+    el.banner.innerHTML = t + (sub ? '<small>' + sub + '</small>' : '');
+    el.banner.classList.add('on'); bannerT = 3.2;
+  };
+
+  // ---------- Panneaux ----------
+  function closeAllPanels() {
+    ['bag', 'map', 'council', 'power'].forEach(function (id) { el[id].classList.remove('on'); });
+    if (el.cInput && document.activeElement === el.cInput) el.cInput.blur();
+  }
+  function closePanels() {
+    if (UI.mode === 'bag' || UI.mode === 'map' || UI.mode === 'power' || UI.mode === 'chat') Sfx.play('close');
+    closeAllPanels();
+    if (UI.mode === 'bag' || UI.mode === 'map' || UI.mode === 'power' || UI.mode === 'chat') UI.mode = 'play';
+    if (me && me.mapLock && UI.mode === 'play') { /* sécurité : ne jamais rester bloqué */ me.mapLock = false; }
+  }
+  UI.openBag = function (tab) {
+    if (UI.mode !== 'play' || !me || !me.alive) return;
+    closeAllPanels(); UI.mode = 'bag'; bagSel = null; if (tab === 'craft') craftCat = 'all'; renderBag(); el.bag.classList.add('on'); Sfx.play('open');
+  };
+  UI.openMap = function (kind) {
+    if (!G || !me) return;
+    if (UI.mode !== 'play' && kind !== 'border') return;
+    if (UI.mode === 'bag' || UI.mode === 'power') closeAllPanels();
+    mapKind = kind; UI.mode = 'map';
+    el.mapTitle.textContent = kind === 'border' ? '🧭 Frontière de la zone' : '🗺️ Carte du monde';
+    el.mapClose.textContent = kind === 'border' ? 'Rester ici' : 'Fermer';
+    el.mapHint.textContent = kind === 'border' ? 'Tu es au bord de la zone. Touche une zone voisine en surbrillance dorée pour t\'y rendre.' : 'Zones découvertes. La Brume (☠) dévore les zones les plus éloignées du centre.';
+    el.map.classList.add('on'); Sfx.play('open');
+    requestAnimationFrame(drawMap);
+  };
+  UI.onResize = function () { if (UI.mode === 'map') drawMap(); };
+
+  // ---------- Sac unifié : équipement | inventaire | fabrication ----------
+  function tierDot(it) { var c = it.kind === 'armor' ? D.TIER_COLOR[it.tier] : it.kind === 'tool' ? D.TOOL_COLOR[it.tier] : null; return c === null ? '' : '<span class="tier" style="background:' + hex(c) + '"></span>'; }
+  function durBar(g) { var r = g.dur / g.max; return '<div class="dur"><i style="width:' + Math.round(100 * r) + '%;background:' + (r < 0.25 ? '#ff5a4a' : r < 0.6 ? '#f6c453' : '#63d683') + '"></i></div>'; }
+  function costHtml(cost) { var h = ''; for (var k in cost) { var have = Inv.count(me, k); h += '<span class="' + (have >= cost[k] ? 'y' : 'n') + '">' + ico(k) + ' ' + Math.min(have, 99) + '/' + cost[k] + '</span>'; } return h; }
+  function recipeVisible(r) {
+    if (r.place || r.fire) return true;
+    var it = D.ITEMS[r.out];
+    if (it.tier <= 0) return true;
+    for (var k in r.cost) if (k !== 'bois' && Inv.count(me, k) > 0) return true;
+    return false;
+  }
+  function renderBag() {
+    var st = P.station(), i, h;
+    el.forgeTag.innerHTML = (st.forge ? '<span class="tagS">⚒️ Forge à portée</span> ' : '') + (st.fire && !st.forge ? '<span class="tagS">🔥 Feu à portée</span>' : '');
+    // --- équipement + stats
+    var stt = R.statsOf(me);
+    h = '<div class="sect">Équipement</div><div class="slots">';
+    for (i = 0; i < 4; i++) {
+      var q = me.equip[i];
+      h += q ? '<div class="slot" data-u="' + i + '" title="Retirer">' + D.ITEMS[q.id].icon + tierDot(D.ITEMS[q.id]) + durBar(q) + '</div>' : '<div class="slot empty"><span class="ph">' + D.SLOT_ICON[i] + '</span></div>';
+    }
+    h += '</div><div class="scroll"><div class="stats"><div>❤️ PV <b>' + Math.round(stt.hp) + '</b></div><div>🛡️ Défense <b>' + Math.round(stt.def * 100) + '%</b></div><div>👟 Vitesse <b>' + (stt.spd >= 0 ? '+' : '') + Math.round(stt.spd * 100) + '%</b></div>' +
+      '<div>💪 Force <b>+' + Math.round(stt.force * 100) + '%</b></div><div>🍀 Chance <b>+' + Math.round(stt.luck * 100) + '%</b></div><div>🔥 Feu <b>' + Math.round(stt.fire * 100) + '%</b></div>' +
+      '<div>👁️ Nuit <b>' + Math.round(26 + stt.vis * 1.4) + ' m</b></div><div>⚔️ Dégâts <b>' + (Math.round(R.baseDmg(me) * R.dmgMult(G, me) * (1 + stt.force) * 10) / 10) + '</b></div>' +
+      '<div>🪓 Hache <b>' + toolName('hache') + '</b></div><div>⛏️ Pioche <b>' + toolName('pioche') + '</b></div><div>🗡️ Épée <b>' + toolName('epee') + '</b></div></div></div>';
+    el.colEq.innerHTML = h;
+    // --- inventaire
+    h = '<div class="sect">Sac <span style="opacity:.7">' + me.inv.length + '/24</span></div><div class="scroll"><div class="inv">';
+    for (i = 0; i < 24; i++) {
+      var s = me.inv[i];
+      if (!s) { h += '<div class="slot empty"></div>'; continue; }
+      var it = D.ITEMS[s.id];
+      h += '<div class="slot' + (bagSel === i ? ' sel' : '') + '" data-i="' + i + '" title="' + esc(it.name) + '">' + ico(s.id) + tierDot(it) + (it.stack === 1 ? durBar(s) : '<span class="n">' + s.n + '</span>') + '</div>';
+    }
+    h += '</div></div><div id="invDetail">';
+    var g = me.inv[bagSel];
+    if (g) {
+      var it2 = D.ITEMS[g.id], acts = '';
+      if (it2.stack === 1) {
+        h += '<b>' + it2.icon + ' ' + esc(it2.name) + '</b><small>' + esc(it2.desc || '') + '<br>' + (it2.kind === 'armor' ? gearDesc(it2) : toolDesc(it2)) + ' · durabilité ' + g.dur + '/' + g.max + '</small>';
+        if (it2.kind === 'armor') acts += '<button class="btn pri" data-a="equip">Équiper</button>';
+        var rc = Inv.repairCost(g);
+        if (rc) acts += '<button class="btn" data-a="repair"' + (D.needsForge(g.id) && !st.forge ? ' disabled title="Forge requise"' : '') + '>🔧 Réparer <span class="cost" style="display:inline-flex">' + costHtml(rc) + '</span></button>';
+        var up = Inv.upgradeInfo(g);
+        if (up) acts += '<button class="btn" data-a="upgrade"' + (!st.forge ? ' disabled title="Forge requise"' : '') + '>⬆️ ' + D.TIER_LABEL[D.ITEMS[up.to].tier] + ' <span class="cost" style="display:inline-flex">' + costHtml(up.cost) + '</span></button>';
+        acts += '<button class="btn" data-a="drop">🗑️</button>';
+      } else {
+        h += '<b>' + ico(g.id) + ' ' + esc(it2.name) + ' ×' + (g.n || 1) + '</b><small>' + esc(it2.desc || '') + '</small>';
+        if (it2.kind === 'food') acts += '<button class="btn pri" data-a="eat">Manger</button>';
+        acts += '<button class="btn" data-a="dropres">🗑️ Jeter 1</button>';
+      }
+      h += '<div class="acts">' + acts + '</div>';
+    } else h += '<small style="margin:0">Touche un objet pour l\'utiliser, l\'équiper, le réparer ou l\'améliorer. Double-touche : action rapide.</small>';
+    h += '</div>';
+    el.colInv.innerHTML = h;
+    // --- fabrication
+    var cats = [['all', 'Tout'], ['ok', '✅ Faisable'], ['outils', '🛠️ Outils'], ['armure', '🛡️ Armure'], ['divers', '✨ Divers']];
+    h = '<div class="sect">Fabrication</div><div class="chips">' + cats.map(function (c) { return '<button class="chip' + (craftCat === c[0] ? ' on' : '') + '" data-c="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div><div class="scroll" id="craftScroll">';
+    var shown = 0, list = [];
+    D.RECIPES.forEach(function (r) {
+      if (!recipeVisible(r)) return;
+      var needForge = r.forge && !st.forge, needFire = r.fire && !(st.fire || st.forge), pay = Inv.canPay(me, r.cost), ok = pay && !needForge && !needFire;
+      if (craftCat === 'ok' ? !ok : (craftCat !== 'all' && r.cat !== craftCat)) return;
+      list.push({ r: r, ok: ok, needForge: needForge, needFire: needFire });
+    });
+    if (craftCat === 'all') list.sort(function (a, b) { return (b.ok ? 1 : 0) - (a.ok ? 1 : 0); });
+    list.forEach(function (o) {
+      var r = o.r, out = r.out ? D.ITEMS[r.out] : null, name = r.label || out.name, icon = r.icon || out.icon, tip = out && out.desc ? out.desc : r.place === 'forge' ? 'Permet de forger et réparer loin du village.' : r.place === 'campfire' ? 'Cuit la viande et éclaire, pendant 4 minutes.' : '';
+      h += '<div class="rec' + (o.ok ? ' ok' : '') + '"><div class="ic">' + icon + (out ? tierDot(out).replace('span', 'i').replace('/span', '/i').replace('class="tier" ', '') : '') + '</div><div class="t"><div>' + esc(name) + '</div>' + (tip ? '<div class="tipl">' + esc(tip) + '</div>' : '') + '<div class="cost">' + costHtml(r.cost) +
+        (r.forge ? '<span class="' + (o.needForge ? 'n' : 'st') + '">⚒️ forge</span>' : r.fire ? '<span class="' + (o.needFire ? 'n' : 'st') + '">🔥 feu</span>' : '') + '</div></div>' +
+        '<button class="btn' + (o.ok ? ' pri' : '') + '" data-r="' + r.id + '"' + (o.ok ? '' : ' disabled') + '>Créer</button></div>';
+      shown++;
+    });
+    if (!shown) h += '<div style="color:var(--dim);font-size:12px;font-weight:600;padding:8px">Rien pour l\'instant. Ramasse des branches et des cailloux pour tes premiers outils.</div>';
+    h += '<div style="color:var(--dim);font-size:11px;font-weight:600;padding:4px 2px">De nouvelles recettes apparaissent quand tu trouves de nouveaux matériaux.</div></div>';
+    var sc = $('craftScroll'), keep = sc ? sc.scrollTop : 0;
+    el.colCraft.innerHTML = h; $('craftScroll').scrollTop = keep;
+    // --- interactions
+    each(el.colInv, '[data-i]', function (c) {
+      c.onclick = function () { var ix = +c.getAttribute('data-i'), now = performance.now(); if (bagSel === ix && now - lastTap < 380) quickUse(ix); else { bagSel = ix; lastTap = now; Sfx.play('click'); renderBag(); } };
+    });
+    each(el.colInv, '[data-a]', function (b) { b.onclick = function () { bagAct(b.getAttribute('data-a')); }; });
+    each(el.colCraft, '[data-r]', function (b) { b.onclick = function () { craftAct(b.getAttribute('data-r')); }; });
+    each(el.colCraft, '[data-c]', function (b) { b.onclick = function () { craftCat = b.getAttribute('data-c'); Sfx.play('click'); renderBag(); }; });
+    each(el.colEq, '[data-u]', function (b) { b.onclick = function () { P.send({ t: 'unequip', slot: +b.getAttribute('data-u') }); }; });
+  }
+  function each(root, sel, fn) { Array.prototype.forEach.call(root.querySelectorAll(sel), fn); }
+  function quickUse(ix) {
+    var g = me.inv[ix]; if (!g) return; var it = D.ITEMS[g.id]; bagSel = ix;
+    if (it.kind === 'armor') bagAct('equip'); else if (it.kind === 'food') bagAct('eat'); else renderBag();
+  }
+  function toolName(type) { var g = Inv.bestTool(me, type); return g ? D.TOOL_LABEL[D.ITEMS[g.id].tier] : '—'; }
+  function gearDesc(it) { var a = D.ARMOR_STATS[it.tier]; return 'Palier ' + D.TIER_LABEL[it.tier].toLowerCase() + ' (ensemble : +' + a.hp + ' PV, ' + Math.round(a.def * 100) + '% déf.)'; }
+  function toolDesc(it) { return it.type === 'epee' ? 'Dégâts ' + D.SWORD_DMG[it.tier] : it.type === 'hache' ? 'Coupe ×' + D.TOOL_SPEED[it.tier] : 'Mine ×' + D.TOOL_SPEED[it.tier]; }
+  // toutes les actions du sac partent vers l'hôte ; le sac se redessine quand l'inventaire revient (UI.onInv)
+  function bagAct(a) {
+    var g = me.inv[bagSel]; if (!g) return;
+    P.send({ t: 'item', a: a === 'dropres' ? 'drop' : a, i: bagSel, id: g.id });
+    if (a === 'equip' || a === 'drop') bagSel = null;
+  }
+  function craftAct(id) {
+    var r = D.recipeById(id), res = Inv.canPay(me, r.cost);
+    if (r.place) closePanels();
+    P.send({ t: 'craft', id: id });
+    if (!res) Sfx.play('error');
+  }
+  UI.onInv = function () { if (!me) return; if (bagSel !== null && !me.inv[bagSel]) bagSel = null; if (UI.mode === 'bag') renderBag(); };
+  UI.onZone = function () { };
+
+  // ---------- Carte du monde ----------
+  function mapLayout() {
+    var cv = el.mapc, w = cv.clientWidth, h = cv.clientHeight, zs = G.world.zones, minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    zs.forEach(function (z) { minx = Math.min(minx, z.mx - z.mr); maxx = Math.max(maxx, z.mx + z.mr); miny = Math.min(miny, z.my - z.mr); maxy = Math.max(maxy, z.my + z.mr); });
+    var pad = 28, sc = Math.min((w - pad * 2) / (maxx - minx), (h - pad * 2) / (maxy - miny));
+    var ox = (w - (maxx - minx) * sc) / 2 - minx * sc, oy = (h - (maxy - miny) * sc) / 2 - miny * sc;
+    return { w: w, h: h, sc: sc, ox: ox, oy: oy };
+  }
+  function drawMap() {
+    if (!G || UI.mode !== 'map') return;
+    var cv = el.mapc, dpr = Math.min(2, window.devicePixelRatio || 1), cw = cv.clientWidth, ch = cv.clientHeight;
+    if (!cw || !ch) { requestAnimationFrame(drawMap); return; }
+    cv.width = cw * dpr; cv.height = ch * dpr;
+    var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, cw, ch);
+    var L = mapLayout(), zs = G.world.zones, cur = G.viewZone, curZ = zs[cur], t = performance.now() / 1000;
+    function X(z) { return z.mx * L.sc + L.ox; } function Y(z) { return z.my * L.sc + L.oy; }
+    mapHit = [];
+    // routes
+    G.world.edges.forEach(function (e) {
+      var a = zs[e[0]], b = zs[e[1]];
+      if (!(a.known && b.known) || !(a.visited || b.visited)) return;
+      var adj = (a.id === cur || b.id === cur);
+      c.strokeStyle = adj ? 'rgba(245,196,81,.75)' : 'rgba(255,255,255,.22)'; c.lineWidth = adj ? 3 : 2;
+      c.beginPath(); c.moveTo(X(a), Y(a)); c.lineTo(X(b), Y(b)); c.stroke();
+    });
+    zs.forEach(function (z) {
+      if (!z.known) return;
+      var x = X(z), y = Y(z), r = Math.max(15, z.mr * L.sc * 0.78), b1 = D.BIOMES[z.biome], adj = curZ.neighbors.indexOf(z.id) >= 0;
+      var grad = c.createLinearGradient(x - r, y - r, x + r, y + r);
+      if (z.biome2 && z.visited) { grad.addColorStop(0, b1.map); grad.addColorStop(0.5, b1.map); grad.addColorStop(0.5, D.BIOMES[z.biome2].map); grad.addColorStop(1, D.BIOMES[z.biome2].map); }
+      else { grad.addColorStop(0, b1.map); grad.addColorStop(1, b1.map); }
+      c.fillStyle = z.visited ? grad : 'rgba(120,130,150,.55)';
+      c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill();
+      c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,.45)'; c.stroke();
+      if (z.brume) { c.fillStyle = 'rgba(70,95,70,.82)'; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); }
+      else if (G.brumeNext.indexOf(z.id) >= 0) { c.setLineDash([5, 4]); c.strokeStyle = '#9fe08a'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r + 4, 0, 6.2832); c.stroke(); c.setLineDash([]); }
+      if (adj && mapKind === 'border' && (!z.brume || curZ.brume)) { c.strokeStyle = 'rgba(245,196,81,' + (0.6 + 0.4 * Math.sin(t * 5)) + ')'; c.lineWidth = 5; c.beginPath(); c.arc(x, y, r + 5, 0, 6.2832); c.stroke(); mapHit.push({ id: z.id, x: x, y: y, r: r + 10 }); }
+      else if (adj) { c.strokeStyle = 'rgba(245,196,81,.55)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r + 4, 0, 6.2832); c.stroke(); }
+      if (z.id === cur) { c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r + 5 + Math.sin(t * 4) * 1.5, 0, 6.2832); c.stroke(); }
+      c.font = Math.round(r * 0.95) + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
+      c.fillText(z.brume ? '☠️' : z.visited ? b1.icon : '❓', x, y + 1);
+      c.font = '600 11px system-ui'; c.fillStyle = '#f2f5fa'; c.shadowColor = '#000'; c.shadowBlur = 4;
+      c.fillText(z.visited || z.id === 0 ? z.name : '???', x, y + r + 13); c.shadowBlur = 0;
+      if (z.id === cur) { c.font = '700 11px system-ui'; c.fillStyle = '#ffe9a0'; c.fillText('Tu es ici', x, y - r - 9); }
+    });
+  }
+  function mapClick(e) {
+    if (mapKind !== 'border') return;
+    var rc = el.mapc.getBoundingClientRect(), x = e.clientX - rc.left, y = e.clientY - rc.top, best = null;
+    mapHit.forEach(function (h) { if (Math.hypot(h.x - x, h.y - y) < h.r && (!best || Math.hypot(h.x - x, h.y - y) < Math.hypot(best.x - x, best.y - y))) best = h; });
+    if (!best) return;
+    travel(best.id);
+  }
+  function travel(zid) {
+    var z = G.world.zones[zid];
+    el.fade.style.opacity = 1; Sfx.play('travel');
+    setTimeout(function () {
+      closeAllPanels(); UI.mode = 'play';
+      P.travelTo(zid);
+      UI.toast('📍 ' + z.name, '');
+      setTimeout(function () { el.fade.style.opacity = 0; }, 150);
+    }, 320);
+  }
+
+  // ---------- Discussion : tchat de zone, assemblée et Conseil (même fenêtre) ----------
+  function visible(l) {
+    if (l.kind === 'meute') return me.camp === 'loups';
+    if (l.zone < 0) return true;
+    return l.zone === (me.alive ? me.zone : G.viewZone);
+  }
+  function renderCouncil(force) {
+    var c = G.council, glob = R.globalChat(G), voting = !!c && G.phase === 'council';
+    var key = (c ? Object.keys(c.votes).length + ':' + (c.votes[me.id] === undefined ? 'n' : 'v') + ':' + c.resolved : 'x') + ':' + G.seq + ':' + G.phase + ':' + me.zone + ':' + me.alive + ':' + packMode;
+    var tm = voting ? (c.resolved ? 'Verdict…' : mmss(G.phaseT)) : G.phase === 'assembly' ? mmss(G.phaseT) : '';
+    if (!force && key === lastCouncilKey) { el.cTimer.textContent = tm; return; }
+    lastCouncilKey = key;
+    var Z = G.world.zones[me.zone];
+    el.cTitle.textContent = voting ? '⚖️ Conseil du village' : G.phase === 'assembly' ? '🏡 Assemblée du village' : '💬 Discussion';
+    el.cScope.innerHTML = packMode ? '🐺 <b>Canal de la meute</b> — seuls les loups te lisent' : glob ? '🌍 <b>Tchat global</b> — tout le village t\'entend' : '📍 <b>Tchat de zone</b> — seuls les joueurs présents à ' + esc(Z.name) + ' t\'entendent';
+    show(el.cClose, !voting); show(el.cAbst, voting);
+    var counts = {}, k, maxV = 0, mine = c ? c.votes[me.id] : undefined, html = '';
+    if (voting) { for (k in c.votes) { var t = c.votes[k]; if (t >= 0) counts[t] = (counts[t] || 0) + 1; } for (k in counts) maxV = Math.max(maxV, counts[k]); }
+    G.players.forEach(function (p) {
+      if (!p.alive) return;
+      var kn = me.knows && me.knows[p.id], seen = me.sawWolf && me.sawWolf[p.id];
+      var info = p.id === me.id ? 'Toi' : (kn === 'loup' && me.camp === 'loups') ? '🐺 ta meute' : (kn === 'loup' || seen) ? '🐺 loup (vu)' : kn === 'village' ? '🏡 innocent (vu)' : '';
+      var here = glob || p.id === me.id || (p.zone === me.zone && p.transit <= 0);
+      var can = voting && p.id !== me.id && me.alive && mine === undefined && !c.resolved;
+      html += '<div class="pl' + (voting && counts[p.id] && counts[p.id] === maxV ? ' top' : '') + (here ? '' : ' far') + '"><span class="sw" style="background:' + hex(D.LOOK_COLORS[p.color]) + '"></span><div class="nm">' + esc(p.name) + '<small>' + D.LOOK_NAMES[p.color] + ' · ' + D.HAT_NAMES[p.hat] + (info ? ' · ' + info : '') + (here ? '' : ' · hors de portée') + '</small></div>' +
+        (voting ? '<span class="vc">' + (counts[p.id] || '') + '</span>' : '') +
+        (p.id !== me.id && me.alive ? '<button class="btn" data-acc="' + p.id + '" title="Accuser" style="padding:5px 8px">📣</button><button class="btn" data-vch="' + p.id + '" title="Se porter garant" style="padding:5px 8px">🤝</button>' : '') +
+        (can ? '<button class="btn pri" data-vote="' + p.id + '" style="padding:5px 10px">Voter</button>' : (voting && mine === p.id ? '<span style="color:var(--gold)">✔</span>' : '')) + '</div>';
+    });
+    if (voting && mine !== undefined) html = '<div style="font-size:12.5px;margin-bottom:6px;color:var(--gold);font-weight:800">Ton vote : ' + (mine >= 0 ? esc(G.players[mine].name) : 'personne') + '</div>' + html;
+    el.cList.innerHTML = html;
+    el.cAbst.disabled = !me.alive || mine !== undefined || (c && c.resolved);
+    each(el.cList, '[data-vote]', function (b) { b.onclick = function () { P.send({ t: 'vote', id: +b.getAttribute('data-vote') }); }; });
+    each(el.cList, '[data-acc]', function (b) { b.onclick = function () { sayAbout('J\'accuse ', +b.getAttribute('data-acc'), ' !'); }; });
+    each(el.cList, '[data-vch]', function (b) { b.onclick = function () { sayAbout('Je me porte garant de ', +b.getAttribute('data-vch'), '.'); }; });
+    var log = '', n = 0, i;
+    for (i = G.log.length - 1; i >= 0 && n < 60; i--) {
+      var l = G.log[i]; if (!visible(l)) continue; n++;
+      var who = l.from >= 0 ? '<b style="color:' + hex(D.LOOK_COLORS[G.players[l.from].color]) + '">' + esc(G.players[l.from].name) + (l.from === me.id ? ' (toi)' : '') + '</b> ' : '';
+      log = '<div class="m ' + l.kind + '">' + (l.zone >= 0 && l.kind !== 'sys' ? '<i>📍</i>' : '') + who + esc(l.text) + '</div>' + log;
+    }
+    var stick = el.cLog.scrollHeight - el.cLog.scrollTop - el.cLog.clientHeight < 40;
+    el.cLog.innerHTML = log || '<div style="opacity:.6">Rien à signaler pour l\'instant.</div>'; if (stick || force) el.cLog.scrollTop = el.cLog.scrollHeight;
+    el.cTimer.textContent = tm;
+    el.cInput.disabled = el.cSend.disabled = !me.alive; el.cInput.placeholder = me.alive ? (packMode ? 'Message à la meute…' : glob ? 'Parle au village…' : 'Parle aux joueurs de la zone…') : 'Les morts ne parlent pas.';
+    show(el.cPack, me.camp === 'loups' && me.alive && G.phase === 'night'); el.cPack.classList.toggle('on', packMode);
+    if (G.phase !== 'night') packMode = false;
+  }
+  function sayAbout(a, id, b) { var t = G.players[id]; if (t && t.alive) { P.send({ t: 'say', text: a + t.name + b }); Sfx.play('pick', 0.6); } }
+  function said(r) { if (r === 'alone') UI.toast('Personne ne t\'entend dans cette zone.', 'warn'); else if (r === false) Sfx.play('error'); else Sfx.play('pick', 0.6); renderCouncil(true); }
+  function sendChat(txt) {
+    txt = (txt === undefined ? el.cInput.value : txt).trim(); if (!txt || !G || !me.alive) return;
+    P.send({ t: packMode && G.phase === 'night' ? 'pack' : 'say', text: txt.slice(0, 140) }); Sfx.play('pick', 0.6);
+    el.cInput.value = '';
+  }
+  UI.openChat = function () {
+    if (!G || !me || (UI.mode !== 'play' && UI.mode !== 'chat')) return;
+    if (UI.mode === 'chat') return;
+    closeAllPanels(); UI.mode = 'chat'; lastCouncilKey = ''; el.council.classList.add('on'); renderCouncil(true); Sfx.play('open');
+    if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) setTimeout(function () { try { el.cInput.focus(); } catch (e) { } }, 60);
+  };
+  function openCouncil() {
+    if (!me.alive) return;
+    if (UI.mode === 'map' && mapKind === 'border') P.returnFromBorder();
+    closeAllPanels(); UI.mode = 'council'; lastCouncilKey = ''; packMode = false;
+    el.council.classList.add('on'); renderCouncil(true);
+  }
+
+  // ---------- Pouvoirs : voyante / chasseur / accusation ----------
+  function openPower(kind) {
+    if (!G || !me) return;
+    if (kind === 'vision' && (UI.mode !== 'play' || G.inspected || !me.alive)) return;
+    closeAllPanels(); UI.mode = 'power'; powerKind = kind;
+    el.powerTitle.textContent = kind === 'vision' ? '🔮 Vision de la voyante' : kind === 'hunter' ? '🏹 Dernier tir du chasseur' : '📣 Accuser un joueur';
+    el.powerHint.textContent = kind === 'vision' ? 'Choisis un joueur : tu découvriras son camp (une fois par nuit).' : kind === 'hunter' ? 'Tu es mort. Choisis qui t\'accompagne dans la tombe !' : 'Les autres villageois risquent de te suivre… ou de te soupçonner.';
+    renderPower(); el.power.classList.add('on'); Sfx.play('open');
+  }
+  function renderPower() {
+    var h = '';
+    G.players.forEach(function (p) {
+      if (!p.alive || p.id === me.id) return;
+      var kn = me.knows && me.knows[p.id], info = kn === 'loup' ? ' · 🐺 loup' : kn === 'village' ? ' · 🏡 innocent' : '';
+      h += '<div class="pl"><span class="sw" style="background:' + hex(D.LOOK_COLORS[p.color]) + '"></span><div class="nm">' + esc(p.name) + '<small>' + D.LOOK_NAMES[p.color] + ' · ' + D.HAT_NAMES[p.hat] + info + '</small></div><button class="btn pri" data-p="' + p.id + '">Choisir</button></div>';
+    });
+    el.powerList.innerHTML = h || '<div style="opacity:.7">Personne.</div>';
+    Array.prototype.forEach.call(el.powerList.querySelectorAll('[data-p]'), function (b) {
+      b.onclick = function () {
+        var id = +b.getAttribute('data-p');
+        if (powerKind === 'vision') P.send({ t: 'inspect', id: id });
+        else if (powerKind === 'hunter') { Sfx.play('shot'); P.send({ t: 'shoot', id: id }); }
+        else sayAbout('J\'accuse ', id, ' !');
+        closeAllPanels(); UI.mode = 'play';
+      };
+    });
+  }
+
+  // ---------- Événements du jeu ----------
+  UI.onPhase = function (ph) {
+    if (!G) return;
+    if (ph === 'council') { Sfx.play('bell'); UI.banner('⚖️ Conseil du village', G.dayNum === 1 ? 'Premier soir : tu peux voter « Personne »' : 'Désigne un suspect avant la fin du temps'); openCouncil(); }
+    else {
+      if (UI.mode === 'council') { el.council.classList.remove('on'); UI.mode = 'play'; }
+      if (ph === 'night') Sfx.play('night'); else Sfx.play('day');
+      if (ph === 'night') UI.banner('🌙 La nuit tombe', me && me.role === 'loup' ? 'Appuie sur 🐺 pour te transformer' : 'Reste groupé… ou cache-toi');
+      else if (G.dayNum === 1) UI.banner('☀️ Les portes sont ouvertes', 'Équipe-toi avant la première nuit');
+      else UI.banner('☀️ Jour ' + G.dayNum, me && me.form === 'wolf' ? 'Tu es affaibli : fuis et redeviens humain (🧑)' : 'Le soleil se lève');
+    }
+  };
+  UI.onCouncilResult = function (id) { Sfx.play('verdict'); if (UI.mode === 'council') renderCouncil(true); };
+  UI.onBrume = function (zones) {
+    Sfx.play('brume'); UI.banner('🌫️ La Brume avance', zones.length + ' zone(s) englouties');
+    if (me && me.alive && zones.indexOf(G.viewZone) >= 0) UI.toast('☠️ La Brume engloutit cette zone ! Fuis vers le centre !', 'alert');
+  };
+  UI.onDeath = function (cause) {
+    if (!me) return;
+    closeAllPanels(); if (UI.mode !== 'end') UI.mode = 'play';
+    var t = { night: 'Dévoré(e) par un loup-garou', vote: 'Condamné(e) par le village', hunter: 'Abattu(e) par le chasseur', other: 'Tu as succombé' }[cause] || 'Tu es mort(e)';
+    UI.banner('💀 ' + t, 'Tu observes maintenant la partie');
+  };
+  UI.onOver = function () {
+    clearTimeout(endTimer);
+    endTimer = setTimeout(showEnd, 2600);
+  };
+  function showEnd() {
+    if (!G || !G.over) return;
+    closeAllPanels(); UI.mode = 'end';
+    var win = (G.over.winner === 'village') === (me.camp === 'village'); Sfx.play(win ? 'win' : 'lose');
+    var rows = G.players.map(function (p) {
+      var r = D.ROLES[p.role];
+      return '<div class="pl' + (p.alive ? '' : ' dead') + '"><span class="sw" style="background:' + hex(D.LOOK_COLORS[p.color]) + '"></span><div class="nm">' + esc(p.name) + (p.id === me.id ? ' (toi)' : '') + '</div><span>' + r.icon + ' ' + r.name + '</span><span>' + (p.alive ? '❤️' : '💀') + '</span></div>';
+    }).join('');
+    el.endCard.innerHTML = '<div style="font-size:54px">' + (win ? '🏆' : '😔') + '</div><h2 style="margin:4px 0">' + (win ? 'Victoire !' : 'Défaite') + '</h2>' +
+      '<p style="margin:0 0 8px"><span class="tag ' + (G.over.winner === 'village' ? 'v' : 'w') + '">' + (G.over.winner === 'village' ? 'Le village gagne' : 'Les loups-garous gagnent') + '</span><br>' + esc(G.over.reason) + '</p>' +
+      '<div style="font-size:12.5px;opacity:.85;margin-bottom:8px">Jour ' + Math.min(G.dayNum, G.cfg.cycleLimit) + ' · ' + G.stats.kills + ' victime(s) nocturne(s) · ' + G.stats.executed + ' exécution(s)</div>' +
+      '<div style="text-align:left;margin-bottom:10px">' + rows + '</div><div style="display:flex;gap:8px"><button class="btn pri" id="bAgain" style="flex:1;padding:12px">Rejouer</button><button class="btn" id="bMenu" style="flex:1;padding:12px">Menu</button></div>';
+    el.end.classList.add('on'); show(el.hud, false);
+    $('bAgain').onclick = function () { hooks.again && hooks.again(); };
+    $('bMenu').onclick = function () { UI.showMenu(); };
+  }
+
+  // ---------- HUD ----------
+  function updateFeed(dt) {
+    var i, l;
+    for (i = 0; i < G.log.length; i++) {
+      l = G.log[i];
+      if (l.id <= lastLogId) continue;
+      lastLogId = l.id;
+      if (!visible(l)) continue;
+      if (l.kind === 'vote') { if (UI.mode === 'council') Sfx.play('vote', 0.7, 0.05); if (G.phase !== 'council') continue; }
+      else if (l.kind === 'chat' && l.from !== me.id) Sfx.play('pick', 0.25, 0.3);
+      var d = document.createElement('div'); d.className = 'l ' + (l.kind || 'chat');
+      d.innerHTML = (l.from >= 0 ? '<b style="color:' + hex(D.LOOK_COLORS[G.players[l.from].color]) + '">' + esc(G.players[l.from].name) + '</b> ' : '') + esc(l.text);
+      el.feed.appendChild(d); feedItems.push({ e: d, t: 16 });
+      while (feedItems.length > 7) { var o = feedItems.shift(); if (o.e.parentNode) o.e.parentNode.removeChild(o.e); }
+    }
+    feedItems = feedItems.filter(function (f) {
+      f.t -= dt; if (f.t < 1.2) f.e.style.opacity = Math.max(0, f.t / 1.2);
+      if (f.t <= 0) { if (f.e.parentNode) f.e.parentNode.removeChild(f.e); return false; } return true;
+    });
+  }
+  function updateHud(dt, force) {
+    if (!G || !me) return;
+    var H = P.hud, st = R.statsOf(me), ph = G.phase;
+    if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) el.banner.classList.remove('on'); }
+    updateFeed(dt);
+    hudAcc += dt; if (hudAcc < 0.08 && !force) return; hudAcc = 0;
+    var role = D.ROLES[me.role];
+    el.roleChip.textContent = role.icon + ' ' + role.name + (me.form === 'wolf' ? ' · 🐺 loup' : '') + (me.alive ? '' : ' · 💀');
+    var hpr = Math.max(0, me.hp / me.maxHp); el.hpFill.style.width = 100 * hpr + '%'; el.hpLag.style.width = 100 * hpr + '%'; el.hpBar.classList.toggle('low', me.alive && hpr < 0.3);
+    el.hpTxt.textContent = '❤ ' + Math.ceil(me.hp) + ' / ' + Math.round(me.maxHp);
+    el.stFill.style.width = Math.max(0, Math.min(100, 100 * (me.stamina || 0) / (H.maxStam || st.endu))) + '%'; el.stBar.classList.toggle('winded', !!H.winded && me.alive);
+    var wp = Inv.bestTool(me, 'epee');
+    el.statTxt.textContent = '🛡 ' + Math.round(st.def * 100) + '%  ·  ' + (me.form === 'wolf' ? '🐾 ' + (ph === 'night' ? '+20 %' : '−30 %') : wp ? D.ITEMS[wp.id].icon + ' ' + D.TOOL_LABEL[D.ITEMS[wp.id].tier] : '✊ poings');
+    var nm = ph === 'assembly' ? '🏡 Assemblée' : ph === 'day' ? '☀️ Jour ' + G.dayNum : ph === 'council' ? '⚖️ Conseil' : '🌙 Nuit ' + G.dayNum;
+    el.phaseTxt.textContent = nm + ' · ' + mmss(G.phaseT);
+    var soon = G.phaseT < 15 && ph !== 'council' && ph !== 'assembly'; el.phaseTxt.classList.toggle('soon', soon); if (soon && !lastPhaseSoon && ph === 'day') Sfx.play('vote'); lastPhaseSoon = soon;
+    var Z = G.world.zones[G.viewZone];
+    el.zoneTxt.textContent = D.BIOMES[Z.biome].icon + ' ' + Z.name + ' · ' + Z.sizeLabel + (Z.brume ? ' · ☠️ BRUME' : '') + ' · ' + G.players.filter(function (p) { return p.alive; }).length + '/' + G.n + ' en vie';
+    // alertes
+    var w = '';
+    if (Z.brume) w = '☠️ La Brume te ronge : quitte la zone !';
+    else if (H.heat) w = '🔥 Chaleur extrême !';
+    else if (H.swimming) w = '🌊 Tu nages';
+    else if (H.border && me.alive) w = '🧭 Frontière proche';
+    else if (G.brumeNext && G.brumeNext.indexOf(G.viewZone) >= 0) w = '⚠️ Cette zone sera engloutie à l\'aube !';
+    el.warn.textContent = w;
+    el.vig.className = me.hurtFlash > 0 ? 'hurt' : Z.brume ? 'brume' : H.heat ? 'heat' : (me.alive && hpr < 0.3) ? 'low' : (ph === 'night' && me.form !== 'wolf') ? 'night' : '';
+    // contexte / progression
+    var ctxOn = me.alive && UI.mode === 'play' && H.label;
+    el.ctx.style.display = ctxOn ? 'block' : 'none';
+    if (ctxOn) { el.ctx.textContent = H.label; el.ctx.className = H.labelOk ? '' : 'bad'; }
+    var lb = ctxOn ? H.label : '', ic = !lb ? '✋' : lb.indexOf('Couper') === 0 || lb.indexOf('Arbre') === 0 ? '🪓' : lb.indexOf('Miner') === 0 || lb.indexOf('pioche') > 0 ? '⛏️' : lb.indexOf('Cueillir') === 0 ? '🫐' : lb.indexOf('Ouvrir') === 0 ? '🎁' : lb.indexOf('Fouiller') === 0 ? '🪦' : lb.indexOf('forge') > 0 ? '⚒️' : lb.indexOf('feu') > 0 ? '🔥' : '✋';
+    if (el.bAct.textContent !== ic) el.bAct.textContent = ic;
+    el.bAct.classList.toggle('ready', !!ctxOn && H.labelOk && !(H.gather > 0.01));
+    var fc = Inv.count(me, 'viande_cuite') + Inv.count(me, 'baie') + Inv.count(me, 'viande_crue'); el.eatN.textContent = fc; el.bEat.style.opacity = fc ? 1 : 0.4;
+    el.bDodge.style.opacity = (me.stamina || 0) < 22 ? 0.4 : 1;
+    // effets actifs (bonus et malus)
+    var fxs = me.alive ? R.effects(G, me) : [], fk = fxs.map(function (f) { return f.id + f.lvl + (f.t < 0 ? '' : Math.ceil(f.t)); }).join(',') + '|' + (H.revertWait || '');
+    if (fk !== UI._fxKey) {
+      UI._fxKey = fk; var E = LR.Effects;
+      el.fxBar.innerHTML = fxs.map(function (f) { var d = E.DEFS[f.id]; return '<span class="fx ' + (d.good ? 'good' : 'bad') + '" title="' + d.name + ' ' + E.ROMAN[f.lvl] + ' : ' + d.desc + '">' + d.icon + '<b>' + E.ROMAN[f.lvl] + '</b>' + (f.t >= 0 ? '<i>' + Math.ceil(f.t) + 's</i>' : '') + '</span>'; }).join('') +
+        (H.revertWait ? '<span class="fx wait">⏳ ' + (H.revertWait === 'hurt' ? 'retour humain : à l\'abri' : 'retour humain : arrête-toi') + '</span>' : '');
+    }
+    var prg = H.revert > 0 ? H.revert : H.gather; el.progress.style.display = prg > 0.01 ? 'block' : 'none'; el.progFill.style.width = Math.min(100, prg * 100) + '%';
+    // boutons de rôle
+    var rb = false;
+    if (me.alive && me.role === 'loup' && (ph === 'night' || me.form === 'wolf')) { rb = true; el.bRole.textContent = me.form === 'wolf' ? '🧑' : '🐺'; }
+    else if (me.alive && ph === 'night' && me.role === 'voyante' && !G.inspected) { rb = true; el.bRole.textContent = '🔮'; }
+    show(el.bRole, rb);
+    el.bAtk.textContent = me.form === 'wolf' ? '🐾' : '⚔️';
+    el.bAct.style.opacity = me.form === 'wolf' ? 0.35 : 1;
+    show(el.bAcc, true);
+    // spectateur
+    var spec = !me.alive && !G.over;
+    el.specbar.style.display = spec ? 'flex' : 'none';
+    if (spec) el.specName.textContent = '👁️ ' + (P.spectateName() || '…');
+    ['bAct', 'bAtk', 'bDodge', 'bEat'].forEach(function (id) { show(el[id], me.alive); });
+    show(el.bBag, me.alive);
+    // Chasseur : dernier tir
+    if (G.hunter && G.hunter.id === me.id && UI.mode !== 'power' && UI.mode !== 'end') { closeAllPanels(); openPower('hunter'); }
+    else if (powerKind === 'hunter' && !G.hunter && UI.mode === 'power') { closeAllPanels(); UI.mode = 'play'; }
+    if (UI.mode === 'council') { if (G.phase !== 'council') { el.council.classList.remove('on'); UI.mode = 'play'; } else renderCouncil(false); }
+    else if (UI.mode === 'chat') renderCouncil(false);
+
+  }
+  var bagRefreshT = 0;
+
+  UI.update = function (dt) {
+    pollMove();
+    if (UI.mode === 'map') { mapAcc += dt; if (mapAcc > 0.06) { mapAcc = 0; drawMap(); } }
+    updateHud(dt, false);
+  };
+  UI.paused = function () { return UI.mode === 'menu' || UI.mode === 'reveal' || UI.mode === 'end' && false; };
