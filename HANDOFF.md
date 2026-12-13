@@ -42,5 +42,8 @@
 2. Phase 5 : manifeste, icônes, service worker, Wake Lock, reprise d'arrière-plan, audio iOS.
 3. Livraison : Dockerfile, docker-compose.yml, render.yaml, DEPLOY.md, README.md, ARCHITECTURE.md, DECISIONS.md, eslint, zip final.
 
+## Rôles (décembre 2026)
+- `docs/ROLES_DESIGN.md` : diagnostic des rôles actuels, nerfs proposés, catalogue (village et loups), sélection V1 et plan par lots. En attente de validation, aucun code changé.
+
 ## Commandes de test
 - `npm test` (vitest : noyau, Room, serveur + admin) · `npm run sim` · `npm run test:e2e` (navigateurs puppeteer, demande google-chrome)
