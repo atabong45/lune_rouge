@@ -155,6 +155,7 @@ import './world';
       if (G.phaseT <= 0) startDay(G);
     }
     if (!G.over && G.phase !== 'assembly' && G.phase !== 'council') fightsTick(G, dt);     // le monde est en pause pendant le Conseil
+    if (!G.over && G.hooks.ai) G.hooks.ai(G, dt);     // cerveaux des bots (core/ai), après les règles du pas
   };
   function speechTick(G, dt) {
     for (var i = G.speechQ.length - 1; i >= 0; i--) { G.speechQ[i].t -= dt; if (G.speechQ[i].t <= 0) { var q = G.speechQ.splice(i, 1)[0]; if (G.players[q.id] && G.players[q.id].alive) q.fn(); } }

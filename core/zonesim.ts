@@ -4,6 +4,8 @@
 import { D, Inv, Rules as R, ensureContent, rollLoot, terrainOf } from './index';
 import type { Game, Player, Terrain, Zone } from './types';
 import { AFLAG, FLAG, type GameEv } from '../shared/protocol';
+import { stream } from './ai/streams';
+import { SALT } from './ai/rng';
 
 export interface AnimalEnt {
   i: number; obj: any; def: any; kind: string; x: number; z: number; yaw: number; state: 'idle' | 'walk' | 'chase'; t: number; tx: number; tz: number;
@@ -103,21 +105,26 @@ export class ZoneSim {
   }
   /** point d'arrivée sur la terre ferme, près du centre (la recherche s'élargit si le centre est un lac ou un cratère) */
   spawnPoint(): { x: number; z: number } {
-    const T = this.T, Rz = this.zone.R;
+    const T = this.T, Rz = this.zone.R, rnd = this.zoneRng();
     for (let t = 0; t < 120; t++) {
-      const a = Math.random() * 6.28, r = Rz * (0.04 + Math.random() * 0.2 + Math.floor(t / 15) * 0.09);
+      const a = rnd() * 6.28, r = Rz * (0.04 + rnd() * 0.2 + Math.floor(t / 15) * 0.09);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (r < Rz * 0.88 && T.height(x, z) > 0.15 && !T.inLava(x, z) && !this.blockedAt(x, z, 1.2)) return { x, z };
     }
     return { x: 0, z: 0 };
   }
   private edgePoint(): { x: number; z: number } {
+    const rnd = this.zoneRng();
     for (let t = 0; t < 30; t++) {
-      const a = Math.random() * 6.28, r = this.zone.R * 0.7, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const a = rnd() * 6.28, r = this.zone.R * 0.7, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (this.T.land(x, z) && !this.T.inLava(x, z)) return { x, z };
     }
     return this.spawnPoint();
   }
+  /** hasard des points d'arrivée de cette zone (reproductible à partir de la graine) */
+  private zoneRng() { return stream(this.G, -1 - this.zone.id, SALT.zoneSpawn); }
+  /** hasard des gestes d'un bot visible : son propre flux, qui le suit d'une zone à l'autre */
+  private botRng(p: Player) { return stream(this.G, p.id, SALT.zoneMove); }
   /** rayon jouable dans la direction d'un point (pour valider les déplacements) */
   radiusToward(x: number, z: number): number { return this.T.radiusAt(Math.atan2(z, x)); }
   stationNear(p: Player): { forge: boolean; fire: boolean } {
@@ -135,27 +142,29 @@ export class ZoneSim {
       if (p.human) { this.bots.delete(p.id); continue; }
       const should = p.alive && p.zone === this.zone.id && p.transit <= 0, e = this.bots.get(p.id);
       if (should && !e) {
-        if (!this.T.land(p.x, p.z) || Math.hypot(p.x, p.z) > this.zone.R * 0.9) { p.x = (Math.random() - 0.5) * 10; p.z = (Math.random() - 0.5) * 10; }
-        this.bots.set(p.id, { p, x: p.x, z: p.z, yaw: Math.random() * 6.28, tx: p.x, tz: p.z, wait: Math.random() * 3, gatherT: 0, gk: 'low', moving: false, sprint: false, swing: false, moved: 0 });
+        const rnd = this.botRng(p);
+        if (!this.T.land(p.x, p.z) || Math.hypot(p.x, p.z) > this.zone.R * 0.9) { p.x = (rnd() - 0.5) * 10; p.z = (rnd() - 0.5) * 10; }
+        this.bots.set(p.id, { p, x: p.x, z: p.z, yaw: rnd() * 6.28, tx: p.x, tz: p.z, wait: rnd() * 3, gatherT: 0, gk: 'low', moving: false, sprint: false, swing: false, moved: 0 });
       } else if (!should && e) this.bots.delete(p.id);
     }
   }
   private wander(e: BotEnt, dt: number, spd: number): void {
     e.moved = 0;
+    const rnd = this.botRng(e.p);
     if (e.gatherT > 0) { e.gatherT -= dt; return; }
     e.wait -= dt;
     const d = Math.hypot(e.tx - e.x, e.tz - e.z);
     if (e.wait > 0 || d < 0.5) {
       if (e.wait <= 0) {
-        e.wait = 2 + Math.random() * 5;
-        if (Math.random() < 0.4) { e.gatherT = 2.5 + Math.random() * 2; e.gk = Math.random() < 0.35 ? 'tree' : Math.random() < 0.3 ? 'ore' : 'low'; }
-        const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * this.zone.R * 0.7;
+        e.wait = 2 + rnd() * 5;
+        if (rnd() < 0.4) { e.gatherT = 2.5 + rnd() * 2; e.gk = rnd() < 0.35 ? 'tree' : rnd() < 0.3 ? 'ore' : 'low'; }
+        const a = rnd() * 6.28, r = Math.sqrt(rnd()) * this.zone.R * 0.7;
         e.tx = Math.cos(a) * r; e.tz = Math.sin(a) * r;
       }
       return;
     }
     e.moved = this.steer(e, e.tx, e.tz, 3.2 * (spd / 0.6), dt, { rad: 0.35 });
-    if (e.moved === 0) { e.wait = 0.3; e.tx = e.x + (Math.random() - 0.5) * 20; e.tz = e.z + (Math.random() - 0.5) * 20; }
+    if (e.moved === 0) { e.wait = 0.3; e.tx = e.x + (rnd() - 0.5) * 20; e.tz = e.z + (rnd() - 0.5) * 20; }
   }
   private updateBots(dt: number): void {
     this.syncBots();

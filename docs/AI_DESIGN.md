@@ -1,6 +1,6 @@
 # Lune Rouge — Conception de l'IA des bots (v1)
 
-> Statut : **conception à valider** (v1.1 : ajout de la triche contrôlée, §4 bis, à ta demande). Aucun code de jeu n'a été modifié. Ce document est la référence pour l'implémentation : chaque étape du plan (§16) renvoie aux sections qui la décrivent.
+> Statut : **conception validée, implémentation en cours** (v1.1 : triche contrôlée, §4 bis ; v1.2 : réglages des avantages par l'hôte au lancement, §4 bis.5, et étape 0 faite, voir §16). Ce document est la référence pour l'implémentation : chaque étape du plan (§16) renvoie aux sections qui la décrivent.
 >
 > Public visé : un développeur TypeScript avec environ un an d'expérience. Toutes les techniques retenues sont classiques en jeu vidéo, documentées, et se codent sans bibliothèque ni expert : pas de LLM, pas d'apprentissage par renforcement, pas de réseau de neurones.
 
@@ -244,6 +244,23 @@ interface Oracle {                                      // core/ai/oracle.ts —
 - §13.1 : le choix de la victime de nuit utilise A3 au lieu d'un pistage par mémoire.
 - §14.2 : la force de chaque avantage dépend du niveau (nouvelles lignes du tableau).
 - §16 : environ 5 jours de travail en moins, plus l'étape facultative retirée.
+
+### 4 bis.5 Réglages au lancement d'une partie (choisis par l'hôte)
+
+Les avantages ne sont pas figés dans le code : **l'hôte choisit au salon, avant de lancer la partie, lesquels il accorde aux bots**. En solo, c'est toi.
+
+- **Un niveau de difficulté** (`aiLevel` : Facile, Normal, Difficile) sert de **préréglage** : il coche les avantages et règle leur force comme dans le tableau du §14.2.
+- **Un interrupteur par avantage** (`advA1` … `advA7`, 0 ou 1) permet ensuite de changer ce préréglage, par exemple « Difficile, mais sans intuition ».
+- Ces réglages sont des règles de partie comme les autres : ils vivent dans `core/config/balance.json` (`cfgSpec`), sont bornés par `makeCfg`, passent par le formulaire de règles du salon (`client/src/lobby.ts`, libellés dans `shared/labels.ts`) et ne peuvent plus changer une fois la partie lancée. Le serveur les transmet à `installAI` (`core/ai/index.ts`), qui les donne à l'Oracle.
+- On n'affiche un réglage **que quand il fait vraiment quelque chose** : un interrupteur qui ne change rien tromperait le joueur.
+
+| Arrive à l'étape | Réglages ajoutés au salon |
+|---|---|
+| 1 | interrupteurs A2 à A6 (ceux que l'étape 1 code) |
+| 3 | interrupteurs A1 et A7 |
+| 5 | niveau de difficulté complet comme préréglage, avec la force de chaque avantage (portée du flair, force et taux d'erreur de l'intuition, taux de vérification des alibis) |
+
+À l'étape 0, l'Oracle et ses interrupteurs existent déjà côté moteur (`core/ai/oracle.ts`, valeurs par défaut dans `core/ai/config/ai.json`) ; il ne manque que l'affichage au salon, qui viendra avec les avantages eux-mêmes.
 
 ---
 
@@ -743,7 +760,7 @@ Les loups partagent un **tableau de meute** (blackboard), légitime car ils se p
 | A5 Vérification d'alibi | 10 % | 20 % | 35 % |
 | A1, A2, A6, A7 | actifs | actifs | actifs |
 
-La difficulté est un réglage de salon (borné par `makeCfg`, comme les autres règles), avec la possibilité de mélanger les niveaux.
+La difficulté est un réglage de salon (borné par `makeCfg`, comme les autres règles), avec la possibilité de mélanger les niveaux. Elle sert de préréglage aux interrupteurs des avantages, que l'hôte peut ensuite changer un par un (§4 bis.5).
 
 ---
 
@@ -853,14 +870,24 @@ tools/
 
 | # | Contenu | Résultat visible | Effort |
 |---|---|---|---|
-| **0** | Fondations : `rng.ts`, `scheduler.ts`, `senses.ts` + test anti-triche, suppression des `Math.random` des bots, `trace.ts`, métriques de base dans `sim.ts`. On branche le cerveau **sans changer les décisions** (il observe seulement). | Parties reproductibles, rien ne change pour le joueur | 3–4 j |
-| **1** | Perception, mémoire, croyances (§4–6), module `Oracle` avec A2 à A6 (§4 bis). `botVote`, `hunterAuto`, `voyanteBot` et `pickTarget` lisent les nouvelles croyances (`pickTarget` passe au flair A3). | Votes nettement plus justes, voyante qui inspecte bien, loups qui chassent avec un avantage borné | 5–7 j |
+| **0** | Fondations : `rng.ts`, `scheduler.ts`, `senses.ts` + test anti-triche, suppression des `Math.random` des bots, `trace.ts`, métriques de base dans `sim.ts`. On branche le cerveau **sans changer les décisions** (il observe seulement). | Parties reproductibles, rien ne change pour le joueur. **Fait** (voir « Étape 0 : ce qui a été livré ») | 3–4 j |
+| **1** | Perception, mémoire, croyances (§4–6), module `Oracle` avec A2 à A6 (§4 bis). `botVote`, `hunterAuto`, `voyanteBot` et `pickTarget` lisent les nouvelles croyances (`pickTarget` passe au flair A3). | Votes nettement plus justes, voyante qui inspecte bien, loups qui chassent avec un avantage borné ; interrupteurs A2 à A6 au salon | 5–7 j |
 | **2** | Social : actes, gabarits, analyseur du tchat, accusations argumentées, alibis demandés et donnés, tours de parole (§12.1–12.5). | Les bots parlent avec des faits réels, répondent aux humains, peuvent être convaincus | 7–10 j |
-| **3** | Décision et exécution : utility + engagement (§7–9), HTN, inventaire réel et recettes, deux exécuteurs et stocks abstraits (§10), regroupement nocturne, combat (§11). Économie simplifiée hors vue (A7) et carte connue (A1). Remplace `upgradeBot`, `botMoveDay`, `dayBrawls`, `villagerNightAI`, `ZoneSim.wander`. | Les bots minent vraiment, rentrent à temps, ne lâchent pas un travail à 80 %, se groupent la nuit | 8–12 j |
+| **3** | Décision et exécution : utility + engagement (§7–9), HTN, inventaire réel et recettes, deux exécuteurs et stocks abstraits (§10), regroupement nocturne, combat (§11). Économie simplifiée hors vue (A7) et carte connue (A1). Remplace `upgradeBot`, `botMoveDay`, `dayBrawls`, `villagerNightAI`, `ZoneSim.wander`. | Les bots minent vraiment, rentrent à temps, ne lâchent pas un travail à 80 %, se groupent la nuit ; interrupteurs A1 et A7 au salon | 8–12 j |
 | **4** | Rôles avancés : meute (cible par le flair, alibis croisés, bouc émissaire, sacrifice, contre-déclaration), voyante (révélation), chasseur, votes stratégiques complets (§12.6, §13). | Les loups deviennent de vrais adversaires | 5–8 j |
-| **5** | Personnalités, difficultés (§14), réglage des poids par simulation (`tune.ts`), équilibrage cible 45–55 % par camp en Normal. | Choix Facile / Normal / Difficile au salon | 5–7 j |
+| **5** | Personnalités, difficultés (§14), réglage des poids par simulation (`tune.ts`), équilibrage cible 45–55 % par camp en Normal. | Choix Facile / Normal / Difficile au salon, comme préréglage des avantages | 5–7 j |
 
 Total : **environ 33 à 48 jours de travail** (la triche contrôlée en fait gagner environ 5, et l'étape facultative est retirée) pour les étapes 0 à 5, soit 2 à 3 mois à temps partiel. Les étapes 1 et 2 seules donnent déjà l'essentiel du « je me sens challengé » côté social ; l'étape 3 apporte le côté survie crédible.
+
+### Étape 0 : ce qui a été livré
+
+- `core/ai/rng.ts` et `core/ai/streams.ts` : un flux aléatoire par bot et par usage, rangé sur la partie, qui ne consomme jamais `G.rng`.
+- `core/zonesim.ts` : les bots visibles (`syncBots`, `wander`) et les points d'arrivée n'utilisent plus `Math.random` ; à graine égale, ils bougent pareil. La faune, le butin des coffres et les drops gardent `Math.random` pour l'instant (hors IA des bots, à traiter avec l'étape 3).
+- `core/ai/senses.ts` (façade sans rôle ni camp), `core/ai/oracle.ts` (interrupteurs A1 à A7, A1 et A2 branchés, A3 à A6 neutres jusqu'à l'étape 1).
+- `core/ai/scheduler.ts` (décalage par identifiant, budget en délibérations), `core/ai/brain.ts` (observation seulement), `core/ai/debug/trace.ts` (anneau de 32 lignes par bot), `core/ai/index.ts` (`installAI`, crochet `G.hooks.ai` appelé à la fin de `R.step`, branché dans `Room`).
+- `tools/sim.ts` : précision des votes villageois (globale et dès le jour 2), exécutions justes, jour du premier loup exécuté, coût de l'IA par pas ; option `--sans-ia`.
+- ESLint interdit `Math.random` dans `core/ai`. `tests/ai.test.ts` : déterminisme, ordonnanceur, 200 parties sans fuite, partie identique avec ou sans cerveaux, trace, bots visibles reproductibles.
+- Mesures de départ (30 parties par taille) : votes villageois sur des loups 49 % à 8 joueurs, 42 % à 16, 39 % à 30 ; exécutions justes 43 à 47 % ; premier loup exécuté vers le jour 3 dans 60 à 73 % des parties. Victoires inchangées (63 %, 63 %, 13 %). C'est la base à battre à l'étape 1.
 
 ### Interfaces clés (résumé)
 

@@ -1,0 +1,9 @@
+{
+  "scheduler": {
+    "deliberatePeriod": 1.0,
+    "maxDeliberationsPerStep": 40,
+    "slowStepMs": 2
+  },
+  "trace": { "perBot": 32 },
+  "advantages": { "A1": true, "A2": true, "A3": true, "A4": true, "A5": true, "A6": true, "A7": true }
+}

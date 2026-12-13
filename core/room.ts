@@ -4,6 +4,7 @@
 import { D, Effects, Inv, Rules as R, makeCfg } from './index';
 import type { CfgInput, Game, GameEvent, Player } from './types';
 import { ZoneSim } from './zonesim';
+import { installAI } from './ai/index';
 import { FLAG, type GameEv, type GameMsg, type SelfState, type ServerMsg, type ZoneInfo } from '../shared/protocol';
 
 export interface RoomOpts {
@@ -55,6 +56,7 @@ export class Room {
     this.G = R.newGame({ seed: opts.seed, n, cfg, humans: opts.humans.slice(0, n), role: opts.role });
     const G = this.G;
     G.collect = true;
+    installAI(G);
     G.isViewed = (zid: number): boolean => this.sims.has(zid);
     G.hooks.arrive = (p: Player): void => { this.sims.get(p.zone)?.placeArrival(p); };
     this.lastPhase = G.phase;
