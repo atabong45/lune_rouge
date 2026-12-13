@@ -2,8 +2,12 @@
 // Mémorisés dans le navigateur (localStorage) et appliqués dès le démarrage.
 import { LR } from '../../core/lr';
 
-export interface Settings { main: number; music: number; sfx: number; cam: number; quality: 'auto' | 'low' | 'mid' | 'high'; text: 'small' | 'normal' | 'big' }
-const DEF: Settings = { main: 100, music: 60, sfx: 100, cam: 100, quality: 'auto', text: 'normal' };
+export interface Settings {
+  main: number; music: number; sfx: number; cam: number; quality: 'auto' | 'low' | 'mid' | 'high'; text: 'small' | 'normal' | 'big';
+  vib: 'on' | 'off'; autoCam: 'on' | 'off'; night: 'dark' | 'normal' | 'bright';
+}
+const DEF: Settings = { main: 100, music: 60, sfx: 100, cam: 100, quality: 'auto', text: 'normal', vib: 'on', autoCam: 'on', night: 'normal' };
+const NIGHT: Record<Settings['night'], number> = { dark: 0, normal: 1, bright: 2 };
 const KEY = 'lr_settings';
 const TEXT_ZOOM: Record<Settings['text'], number> = { small: 0.9, normal: 1, big: 1.15 };
 
@@ -17,7 +21,9 @@ const cur = load();
 
 export function apply(): void {
   L.Sfx?.setVolumes?.({ main: cur.main / 100, music: cur.music / 100, sfx: cur.sfx / 100 });
-  if (L.Play) L.Play.camSens = cur.cam / 100;
+  if (L.Play) { L.Play.camSens = cur.cam / 100; L.Play.autoCam = cur.autoCam === 'on'; }
+  if (L.FX) L.FX.vibOn = cur.vib === 'on';
+  if (L.Render) L.Render.nightLum = NIGHT[cur.night] ?? 1;
   L.Render?.setQuality?.(cur.quality);
   document.documentElement.style.setProperty('--uiz', String(TEXT_ZOOM[cur.text] || 1));
 }
@@ -27,7 +33,7 @@ const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', 
 function slider(k: 'main' | 'music' | 'sfx' | 'cam', label: string, min: number, max: number, unit: string): string {
   return '<div class="srow"><label>' + esc(label) + '</label><input type="range" data-k="' + k + '" min="' + min + '" max="' + max + '" step="5" value="' + cur[k] + '"><span class="val" data-v="' + k + '">' + cur[k] + unit + '</span></div>';
 }
-function chips(k: 'quality' | 'text', label: string, opts: [string, string][]): string {
+function chips(k: 'quality' | 'text' | 'vib' | 'autoCam' | 'night', label: string, opts: [string, string][]): string {
   return '<div class="srow"><label>' + esc(label) + '</label><div class="seg">' + opts.map(([v, t]) => '<button class="chip' + (cur[k] === v ? ' on' : '') + '" data-c="' + k + '" data-v="' + v + '">' + esc(t) + '</button>').join('') + '</div></div>';
 }
 
@@ -36,10 +42,13 @@ function render(body: HTMLElement): void {
     '<div class="sect">🔊 Son</div>' + slider('main', 'Volume général', 0, 100, ' %') + slider('music', 'Musique', 0, 100, ' %') + slider('sfx', 'Effets sonores', 0, 100, ' %') +
     '<div class="srow"><label>Son</label><button class="btn" id="setMute">' + (L.Sfx?.muted ? '🔇 Remettre le son' : '🔊 Couper le son') + '</button></div>' +
     '<div class="sect" style="margin-top:10px">🎥 Caméra et affichage</div>' + slider('cam', 'Sensibilité caméra', 40, 200, ' %') +
+    chips('autoCam', 'Caméra derrière moi', [['on', 'Oui'], ['off', 'Non']]) +
     chips('quality', 'Graphismes', [['auto', 'Auto'], ['low', 'Bas'], ['mid', 'Moyen'], ['high', 'Élevé']]) +
+    chips('night', 'Nuits', [['dark', 'Sombres'], ['normal', 'Normales'], ['bright', 'Claires']]) +
     chips('text', 'Taille du texte', [['small', 'Petite'], ['normal', 'Normale'], ['big', 'Grande']]) +
+    chips('vib', 'Vibrations', [['on', 'Oui'], ['off', 'Non']]) +
     '<div class="srow"><label>Écran</label><button class="btn" id="setFull">⛶ Plein écran</button></div>' +
-    '<div class="dim" style="font-size:11px;margin-top:8px">« Auto » baisse la résolution si l\'appareil rame. Tes réglages sont gardés sur cet appareil.</div>';
+    '<div class="dim" style="font-size:11px;margin-top:8px">« Auto » baisse la résolution si l\'appareil rame. « Caméra derrière moi » la ramène doucement dans ton dos quand tu cours. Tes réglages sont gardés sur cet appareil.</div>';
   body.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((inp) => {
     inp.oninput = () => {
       const k = inp.dataset.k as 'main' | 'music' | 'sfx' | 'cam'; cur[k] = +inp.value;

@@ -317,6 +317,16 @@ export class Room {
         if (e.cause === 'vote' || e.cause === 'hunter') this.publicDead.add(v.id);
         const vc = this.clients.get(v.id); if (vc) { vc.gather = null; vc.spec = -1; }
       } else if (e.t === 'hurt') {
+        // recul : un coup au corps à corps repousse un peu la victime (pur ressenti, pas de dégâts en plus)
+        const v = G.players[e.id!], a = e.from >= 0 ? G.players[e.from] : null;
+        if (v && a && v.alive && a.zone === v.zone) {
+          const dx = v.x - a.x, dz = v.z - a.z, d = Math.hypot(dx, dz);
+          if (d > 0.05 && d < 4) {
+            const k = Math.min(0.9, 0.35 + e.amt * 0.05) / d;
+            const vcl = this.clients.get(v.id);
+            if (vcl && !vcl.bot) { e.kbx = r2(dx * k); e.kbz = r2(dz * k); } else { const s = this.sims.get(v.zone); if (s) s.knock(v, dx * k, dz * k); }
+          }
+        }
         const vc = this.clients.get(e.id!);
         if (vc && !vc.bot) { vc.gather = null; vc.wearAcc += e.amt; if (vc.wearAcc >= 6) { vc.wearAcc = 0; const v = G.players[e.id!]; (v.equip || []).forEach((g) => { if (g) Inv.wear(g, 1); }); Inv.refresh(v); R.refresh(v, G); } }
       } else if (e.t === 'councilResult') {

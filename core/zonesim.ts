@@ -91,6 +91,11 @@ export class ZoneSim {
     e.x = nx; e.z = nz; this.pushOut(e, rad);
     return true;
   }
+  /** recul d'un bot touché (les collisions et le relief s'appliquent) */
+  knock(p: Player, dx: number, dz: number): void {
+    const e = this.bots.get(p.id); if (!e) return;
+    this.moveSlide(e, dx, dz, { rad: 0.35 }); p.x = e.x; p.z = e.z;
+  }
   private moveSlide(e: Mover, dx: number, dz: number, o?: MoveOpt): number {
     const ox = e.x, oz = e.z;
     if (!this.tryPlace(e, ox + dx, oz + dz, o)) { if (!this.tryPlace(e, ox + dx, oz, o)) this.tryPlace(e, ox, oz + dz, o); }

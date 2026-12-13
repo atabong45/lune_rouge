@@ -92,7 +92,7 @@ import './render';
     for (i = 0; i < m.pl.length; i++) {
       r = m.pl[i]; var p = G.players[r[0]]; if (!p) continue;
       seen[r[0]] = true; e = ents.pl[r[0]] || addEnt(p, r);
-      e.tx = r[1]; e.tz = r[2]; e.tyaw = r[3]; e.fl = r[4]; e.miss = 0;
+      e.tx = r[1]; e.tz = r[2]; e.tyaw = r[3]; e.fl = r[4]; e.miss = 0; snap(e, r[1], r[2], r[3]);
       p.x = r[1]; p.z = r[2]; p.zone = zone.id; p.hp = r[5]; p.maxHp = 100; p.form = r[6] ? 'wolf' : 'human'; p.gear = [r[7], r[8], r[9], r[10]]; p.weapon = r[11];
     }
     for (var id in ents.pl) if (!seen[id]) { e = ents.pl[id]; e.miss++; if (e.miss > 3) { e.p.zone = -1; removeEnt(e); } }
@@ -100,7 +100,7 @@ import './render';
     for (i = 0; i < m.an.length; i++) {
       r = m.an[i]; seen[r[0]] = true; e = ents.an[r[0]] || addAnimal(r);
       if (!e) continue;
-      e.tx = r[1]; e.tz = r[2]; e.tyaw = r[3]; e.hp = r[5];
+      e.tx = r[1]; e.tz = r[2]; e.tyaw = r[3]; e.hp = r[5]; snap(e, r[1], r[2], r[3]);
       if ((r[4] & 2) && !(e.fl & 2)) { FX.text(e.x, T.height(e.x, e.z) + e.def.size + 1.1, e.z, '!', '#ff5a4a', true); Sfx.at('vote', dist2me(e), 0.2); }
       if ((r[4] & 4) && !(e.fl & 4)) { e.leapT = 0.4; e.leap = 0.4; Sfx.at(e.kind === 'elephant' || e.kind === 'ours' ? 'roar' : 'growl', dist2me(e), 0.3); }
       if ((r[4] & 8) && !(e.fl & 8)) { e.atk = 1.15; Sfx.at(e.kind === 'elephant' || e.kind === 'ours' ? 'roar' : 'growl', dist2me(e), 0.3); }
@@ -130,7 +130,9 @@ import './render';
     if (!rt) return;
     if (k === 'hurt') {
       if (e.me) {
-        me.hurtFlash = 0.25; me.hurtA = 1; Sfx.play('hurt', 1, 0.12); FX.shake(Math.min(0.7, 0.18 + e.amt * 0.05)); gather = null;
+        me.hurtFlash = 0.25; me.hurtA = 1; Sfx.play('hurt', 1, 0.12); FX.shake(Math.min(0.6, 0.12 + e.amt * 0.04)); gather = null;
+        if (e.kbx !== undefined) { me.kbx = (me.kbx || 0) + e.kbx; me.kbz = (me.kbz || 0) + e.kbz; FX.kick(e.kbx, e.kbz, 0.18 + Math.min(0.25, e.amt * 0.02)); }
+        if (e.amt >= 2) { FX.stop(0.05); FX.haptic(e.amt >= 6 ? 70 : 40); }
         if (e.amt >= 1) FX.text(me.x, T.height(me.x, me.z) + 2.2, me.z, '-' + Math.round(e.amt), '#ff6a5c');
       } else if ((ent = ents.pl[e.id])) {
         ent.hurtA = 1; d = Math.hypot(ent.x - me.x, ent.z - me.z);
@@ -148,7 +150,17 @@ import './render';
       if (e.by === me.id && e.got) { toast(e.got, 'loot'); Sfx.play('loot', 0.6); }
       return;
     }
-    if (k === 'swing') { ent = ents.pl[e.id]; if (ent) { ent.swing = 0; ent.swingN = (ent.swingN || 0) + 1; Sfx.at(ent.p.form === 'wolf' ? 'claw' : 'swing', Math.hypot(ent.x - me.x, ent.z - me.z), 0.3); } return; }
+    if (k === 'swing') {
+      ent = ents.pl[e.id];
+      if (ent) {
+        // un bot annonce son coup (tel = durée de préparation) ; un humain frappe tout de suite
+        var tel = e.tel || 0.11; ent.swing = 0; ent.swingDur = tel + 0.34; ent.swingWf = tel / ent.swingDur; ent.swingN = (ent.swingN || 0) + 1;
+        d = Math.hypot(ent.x - me.x, ent.z - me.z);
+        if (e.tgt === me.id && me.alive) { FX.text(ent.x, T.height(ent.x, ent.z) + 2.6, ent.z, '!', '#ff5a4a', true); Sfx.at('vote', d, 0.15); }
+        if (e.tel) ent.swingSnd = true; else Sfx.at(ent.p.form === 'wolf' ? 'claw' : 'swing', d, 0.3);
+      }
+      return;
+    }
     if (k === 'roll') { ent = ents.pl[e.id]; if (ent) ent.roll = 0; return; }
     if (k === 'eat') { ent = ents.pl[e.id]; if (ent) ent.eatT = 0.6; return; }
     if (k === 'transform') {
@@ -229,7 +241,7 @@ import './render';
     if (LR.UI && LR.UI.onZone) LR.UI.onZone(m.id);
   }
   function arriveFx() {
-    me.arrive = 2.5; me.borderCd = 6;
+    me.arrive = 2.5; me.borderCd = 6; me.vx = me.vz = 0;
     var by = cam.yaw, bs = -1;
     for (var q = 0; q < 10; q++) {
       var yw = q / 10 * 6.283, cx = me.x + Math.sin(yw) * 7.4, cz = me.z + Math.cos(yw) * 7.4, md = 99;
@@ -288,7 +300,15 @@ import './render';
   }
   function moveSlide(e, dx, dz, o) {
     var ox = e.x, oz = e.z;
-    if (!tryPlace(e, ox + dx, oz + dz, o)) { if (!tryPlace(e, ox + dx, oz, o)) tryPlace(e, ox, oz + dz, o); }
+    if (!tryPlace(e, ox + dx, oz + dz, o)) {
+      // contre un obstacle rond (arbre, rocher), les axes x/z bloquent souvent tous les deux : on essaie de contourner
+      var ok = false, ang = [0.52, -0.52, 1.05, -1.05];
+      for (var q = 0; q < ang.length && !ok; q++) {
+        var cs = Math.cos(ang[q]), sn = Math.sin(ang[q]), f = q < 2 ? 0.9 : 0.6;
+        ok = tryPlace(e, ox + (dx * cs - dz * sn) * f, oz + (dx * sn + dz * cs) * f, o);
+      }
+      if (!ok && !tryPlace(e, ox + dx, oz, o)) tryPlace(e, ox, oz + dz, o);
+    }
     return Math.hypot(e.x - ox, e.z - oz);
   }
 
@@ -311,9 +331,34 @@ import './render';
     return e;
   }
   function removeAnimal(e) { if (rt) rt.group.remove(e.model.root); delete ents.an[e.i]; }
+  // Les autres joueurs et les animaux sont affichés 100 ms dans le passé, entre deux instantanés reçus :
+  // le mouvement est régulier (vitesse constante entre deux points) au lieu de rattraper par à-coups.
+  var INTERP = 0.1;
+  function clock() { return performance.now() / 1000; }
+  function snap(e, x, z, yaw) {
+    var b = e.buf || (e.buf = []), t = clock(), last = b[b.length - 1];
+    if (last && Math.hypot(x - last.x, z - last.z) > 12) b.length = 0;              // téléportation : on ne glisse pas à travers la carte
+    b.push({ t: t, x: x, z: z, yaw: yaw }); if (b.length > 8) b.shift();
+  }
   function glide(e, dt) {
-    var ox = e.x, oz = e.z, k = Math.min(1, dt * 11);
-    if (Math.hypot(e.tx - e.x, e.tz - e.z) > 12) { e.x = e.tx; e.z = e.tz; } else { e.x += (e.tx - e.x) * k; e.z += (e.tz - e.z) * k; }
+    var ox = e.x, oz = e.z, b = e.buf;
+    if (b && b.length) {
+      var rtm = clock() - INTERP;
+      while (b.length > 2 && b[1].t <= rtm) b.shift();
+      var a = b[0], c = b[1];
+      if (c && a.t <= rtm) {
+        var f = Math.min(1, (rtm - a.t) / Math.max(0.001, c.t - a.t));
+        e.x = a.x + (c.x - a.x) * f; e.z = a.z + (c.z - a.z) * f;
+        e.yaw += angDiff(e.yaw, a.yaw + angDiff(a.yaw, c.yaw) * f) * Math.min(1, dt * 18);
+      } else if (!c || rtm < a.t) {
+        var tgt = c && rtm < a.t ? a : b[b.length - 1], k = Math.min(1, dt * 11);
+        e.x += (tgt.x - e.x) * k; e.z += (tgt.z - e.z) * k; e.yaw += angDiff(e.yaw, tgt.yaw) * Math.min(1, dt * 10);
+      }
+      if (Math.hypot(e.x - ox, e.z - oz) > 12) { ox = e.x; oz = e.z; }
+      return Math.hypot(e.x - ox, e.z - oz);
+    }
+    var k2 = Math.min(1, dt * 11);
+    if (Math.hypot(e.tx - e.x, e.tz - e.z) > 12) { e.x = e.tx; e.z = e.tz; } else { e.x += (e.tx - e.x) * k2; e.z += (e.tz - e.z) * k2; }
     e.yaw += angDiff(e.yaw, e.tyaw) * Math.min(1, dt * 10);
     return Math.hypot(e.x - ox, e.z - oz);
   }
@@ -347,13 +392,16 @@ import './render';
       var swim = !!(fl & F.SWIM) || T.height(e.x, e.z) < -0.7, y = Math.max(T.height(e.x, e.z), -0.7);
       m.root.position.set(e.x, y - (swim ? 0.25 : 0), e.z); m.root.rotation.y = e.yaw;
       // coups : soit un coup annoncé (humain), soit un combat en cours (bot)
+      // coups : seulement ceux annoncés par l'hôte (plus de moulinet continu)
       var swing = -1;
-      if (e.swing >= 0) { e.swing += dt / 0.45; if (e.swing >= 1) e.swing = -1; swing = e.swing; }
-      else if (fl & F.SWING) { swing = (Math.sin(G.time * 9 + p.id) + 1) / 2; if (swing > 0.97) Sfx.at(wolf ? 'claw' : 'swing', Math.hypot(e.x - v.x, e.z - v.z), 0.3); }
+      if (e.swing >= 0) {
+        e.swing += dt / (e.swingDur || 0.45); if (e.swing >= 1) e.swing = -1; swing = e.swing;
+        if (e.swingSnd && e.swing >= (e.swingWf || 0.25)) { e.swingSnd = false; Sfx.at(wolf ? 'claw' : 'swing', Math.hypot(e.x - v.x, e.z - v.z), 0.05); }
+      }
       if (e.roll >= 0) { e.roll += dt / 0.34; if (e.roll >= 1) e.roll = -1; }
       if (e.howl >= 0) { e.howl += dt / 1.7; if (e.howl >= 1) e.howl = -1; }
       if (e.hurtA > 0) e.hurtA -= dt * 3.5; if (e.eatT > 0) e.eatT -= dt;
-      m.pose({ phase: e.phase, amt: e.amt, t: G.time, swing: swing, side: e.swing >= 0 ? (e.swingN || 0) % 2 : Math.floor(G.time * 1.43 + p.id) % 2, gather: gk, gp: (G.time * 1.5 + p.id) % 1,
+      m.pose({ phase: e.phase, amt: e.amt, t: G.time, swing: swing, wf: e.swingWf || 0.25, side: (e.swingN || 0) % 2, gather: gk, gp: (G.time * 1.5 + p.id) % 1,
         sprint: !!(fl & F.SPRINT), swim: swim, roll: e.roll, hurt: Math.max(0, e.hurtA), howl: e.howl, eat: Math.max(0, e.eatT) });
       var dm = Math.hypot(e.x - v.x, e.z - v.z), bsn = Math.floor(e.phase / Math.PI);
       if (bsn !== e.stepN && e.amt > 0.5) { e.stepN = bsn; if (wolf) Sfx.at('stepWolf', dm * 0.8); else if (dm < 10) Sfx.play('step', 0.25 * (1 - dm / 10), 0.08); }
@@ -397,7 +445,7 @@ import './render';
       var d = Math.hypot(b.x - me.x, b.z - me.z); if (d < bd) { bd = d; best = b; }
     }
     Object.keys(ents.an).forEach(function (ai) { var a = ents.an[ai]; var d2 = Math.hypot(a.x - me.x, a.z - me.z) - a.def.size * 0.3; if (d2 < bd) { bd = d2; best = a; } });
-    if (best) me.yaw = Math.atan2(best.x - me.x, best.z - me.z);
+    if (best) me.turnTo = Math.atan2(best.x - me.x, best.z - me.z);
     return best;
   }
   P.aimAssist = aimAssist;
@@ -455,13 +503,14 @@ import './render';
     var wolf = me.form === 'wolf';
     me.atkCd = R.hitInterval(me) + 0.03; me.swing = 0; me.swingN++; Sfx.play(wolf ? 'claw' : 'swing');
     flushMove(true);
-    send({ t: 'atk', yaw: me.yaw });
+    send({ t: 'atk', yaw: me.turnTo !== undefined && me.turnTo !== null ? me.turnTo : me.yaw });
   };
   function impact(x, z, size, dmg) {
     var y = T.height(x, z) + size * 0.6;
     FX.burst(x, y, z, { n: 9, colors: [0xffffff, 0xffe9a0, 0xff8a5a], glow: true, speed: 4, up: 2.5, size: 0.13, life: 0.3 });
     if (dmg >= 0.5) FX.text(x, y + size * 0.6 + 0.4, z, '' + Math.round(dmg), '#ffe9a0');
-    Sfx.play('hit', 1, 0.04); FX.shake(0.22); FX.stop(0.06);
+    Sfx.play('hit', 1, 0.04); FX.shake(0.16); FX.stop(0.07); FX.haptic(18);
+    FX.kick(x - me.x, z - me.z, 0.12);
   }
   P.dodge = function () {
     if (!me.alive || me.dodgeCd > 0 || me.stamina < 22 || mode() !== 'play' || me.arrive > 0 || !rt) return;
@@ -506,17 +555,44 @@ import './render';
     var swimming = T.height(me.x, me.z) < -0.7;
     var maxStam = 100 * st.endu * mods.endu;
     if (me.stamina <= 0.5) me.winded = true; else if (me.stamina >= maxStam * D.SPRINT_MIN) me.winded = false;
+    // au tactile, le sprint ne part qu'après une demi-seconde stick au bord (plus de sprint par accident)
+    me.edgeT = P.input.touch && l > 0.93 ? (me.edgeT || 0) + dt : 0;
+    var yaw0 = me.yaw, vx0 = me.vx || 0, vz0 = me.vz || 0;
     if (me.rollT > 0) {
       me.rollT -= dt; moved = moveSlide(me, me.rvx * 11 * dt, me.rvz * 11 * dt, { rad: 0.35, water: true, edge: 0 });
-    } else if (l > 0.05) {
-      sprint = (P.input.sprint || l > 0.93 && P.input.touch) && me.stamina > 0 && !me.winded && !swimming;
-      var sp = BASE_SPEED * (1 + st.spd) * (sprint ? SPRINT : 1) * mods.speed * (swimming ? 0.6 : 1);
-      var s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), dx = -s * iz + c * ix, dz = -c * iz - s * ix, dl = Math.hypot(dx, dz) || 1;
-      moved = moveSlide(me, dx / dl * sp * l * dt, dz / dl * sp * l * dt, { rad: 0.35, water: true, edge: 0 });
-      var ty = Math.atan2(dx, dz); me.yaw += angDiff(me.yaw, ty) * Math.min(1, dt * 14);
+      me.vx = me.rvx * BASE_SPEED; me.vz = me.rvz * BASE_SPEED;      // on sort de la roulade au pas, pas lancé à pleine vitesse
+    } else {
+      // vitesse voulue, atteinte avec une accélération (départ en ~0,15 s, arrêt en ~0,1 s) : le personnage a du poids
+      var wx = 0, wz = 0;
+      if (l > 0.05) {
+        sprint = (P.input.sprint || me.edgeT > 0.5) && me.stamina > 0 && !me.winded && !swimming;
+        var sp = BASE_SPEED * (1 + st.spd) * (sprint ? SPRINT : 1) * mods.speed * (swimming ? 0.6 : 1);
+        var s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), dx = -s * iz + c * ix, dz = -c * iz - s * ix, dl = Math.hypot(dx, dz) || 1;
+        wx = dx / dl * sp * l; wz = dz / dl * sp * l;
+        var ty = Math.atan2(dx, dz); if (!(me.swing >= 0 && me.turnTo != null)) me.yaw += angDiff(me.yaw, ty) * Math.min(1, dt * 14);
+      }
+      var ddx = wx - vx0, ddz = wz - vz0, dd = Math.hypot(ddx, ddz), acc = (Math.hypot(wx, wz) >= Math.hypot(vx0, vz0) ? 30 : 42) * dt;
+      if (dd > acc) { ddx *= acc / dd; ddz *= acc / dd; }
+      me.vx = vx0 + ddx; me.vz = vz0 + ddz;
+      if (Math.abs(me.vx) + Math.abs(me.vz) > 0.01) {
+        var px = me.x, pz = me.z;
+        moved = moveSlide(me, me.vx * dt, me.vz * dt, { rad: 0.35, water: true, edge: 0 });
+        if (dt > 0) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; }      // contre un mur, la vitesse tombe vraiment
+      } else me.vx = me.vz = 0;
       me.phase += moved * (wolf ? 1.15 : 1.45);
-      if (gather && Math.hypot(me.x - gather.x, me.z - gather.z) > 0.7) { gather = null; send({ t: 'gcancel' }); }
+      if (moved > 0 && gather && Math.hypot(me.x - gather.x, me.z - gather.z) > 0.7) { gather = null; send({ t: 'gcancel' }); }
     }
+    // inclinaison : vers l'avant quand on accélère et qu'on court, dans le virage quand on tourne
+    var spd = Math.hypot(me.vx, me.vz), fwdA = dt > 0 ? ((me.vx - vx0) * Math.sin(me.yaw) + (me.vz - vz0) * Math.cos(me.yaw)) / dt : 0;
+    var turn = dt > 0 ? angDiff(yaw0, me.yaw) / dt : 0, lq = Math.min(1, dt * 10);
+    me.lean = (me.lean || 0) + (clamp(spd * 0.018 + fwdA * 0.004, -0.12, 0.2) * (me.rollT > 0 || swimming ? 0 : 1) - (me.lean || 0)) * lq;
+    me.bank = (me.bank || 0) + (clamp(-turn * spd * 0.012, -0.22, 0.22) * (me.rollT > 0 || swimming ? 0 : 1) - (me.bank || 0)) * lq;
+    // recul reçu (envoyé par l'hôte avec le coup) et rotation rapide vers la cible de la visée assistée
+    if (me.kbx || me.kbz) {
+      var kq = Math.min(1, dt * 14); moved += moveSlide(me, me.kbx * kq, me.kbz * kq, { rad: 0.35, water: true, edge: 0 });
+      me.kbx *= 1 - kq; me.kbz *= 1 - kq; if (Math.abs(me.kbx) + Math.abs(me.kbz) < 0.01) me.kbx = me.kbz = 0;
+    }
+    if (me.turnTo != null) { me.yaw += angDiff(me.yaw, me.turnTo) * Math.min(1, dt * 35); if (me.swing < 0) me.turnTo = null; }
     if (sprint) me.stamRest = 0.8; else if (me.stamRest > 0) me.stamRest -= dt;
     me.stamina = clamp(me.stamina + (sprint ? -20 : me.stamRest > 0 ? 0 : 16 * mods.stamRegen * (maxStam / 100)) * dt, 0, maxStam);
     P.hud.maxStam = maxStam; P.hud.winded = me.winded;
@@ -557,10 +633,10 @@ import './render';
       var ws = Inv.bestTool(me, gather && gather.k === 'ore' ? 'pioche' : gather && gather.k === 'tree' ? 'hache' : 'epee');
       m.setHeld(!wolf && ws ? D.ITEMS[ws.id].type : null, ws ? D.ITEMS[ws.id].tier : 0);
       var y = Math.max(h, -0.62);
-      m.root.position.set(me.x, y - (swimming ? 0.25 : 0), me.z); m.root.rotation.y = me.yaw;
+      m.root.position.set(me.x, y - (swimming ? 0.25 : 0), me.z); m.root.rotation.order = 'YXZ'; m.root.rotation.set(me.lean || 0, me.yaw, me.bank || 0);
       if (me.hurtA > 0) me.hurtA -= dt * 3.5; if (me.eatT > 0) me.eatT -= dt; if (me.howlT >= 0) { me.howlT += dt / 1.7; if (me.howlT >= 1) me.howlT = -1; }
-      m.pose({ phase: me.phase, amt: me.moveAmt, t: G.time, swing: me.swing, side: me.swingN % 2, gather: gather ? (gather.k === 'tree' ? 'tree' : gather.k === 'ore' ? 'ore' : 'low') : null, gp: gather ? gather.gp : 0,
-        sprint: sprint, swim: swimming, roll: me.rollT > 0 ? 1 - me.rollT / 0.34 : -1, hurt: Math.max(0, me.hurtA), eat: me.eatT, howl: me.howlT });
+      if (!(FX.hitStop > 0)) m.pose({ phase: me.phase, amt: me.moveAmt, t: G.time, swing: me.swing, side: me.swingN % 2, gather: gather ? (gather.k === 'tree' ? 'tree' : gather.k === 'ore' ? 'ore' : 'low') : null, gp: gather ? gather.gp : 0,
+        sprint: sprint, swim: swimming, bank: me.bank || 0, roll: me.rollT > 0 ? 1 - me.rollT / 0.34 : -1, hurt: Math.max(0, me.hurtA), eat: me.eatT, howl: me.howlT });
       var sn = Math.floor(me.phase / Math.PI);
       if (sn !== me.stepN && me.moveAmt > 0.4) {
         me.stepN = sn;
@@ -571,7 +647,8 @@ import './render';
           if (sprint || wolf) FX.burst(me.x - Math.sin(me.yaw) * 0.3, h + 0.08, me.z - Math.cos(me.yaw) * 0.3, { n: 3, color: bio === 'neige' ? 0xffffff : bio === 'desert' ? 0xe3c878 : bio === 'volcan' ? 0x5a4a4a : 0xb8c8a0, speed: 0.9, up: 1.1, grav: 2, size: 0.17, life: 0.45 });
         }
       }
-      m.root.visible = me.arrive <= 0 || Math.floor(G.time * 10) % 2 === 0;
+      m.root.visible = true;
+      if (me.arrive > 0 && Math.floor(me.arrive * 7) !== Math.floor((me.arrive + dt) * 7)) FX.burst(me.x + (Math.random() - 0.5) * 0.8, y + 0.2, me.z + (Math.random() - 0.5) * 0.8, { n: 3, colors: [0xffffff, 0xffe9a0], glow: true, speed: 0.4, up: 2.2, grav: -0.5, size: 0.09, life: 0.7 });
     }
   }
 
@@ -595,7 +672,9 @@ import './render';
 
   // ---------- Caméra / ambiance ----------
   P.camSens = 1;
-  P.look = function (dx, dy) { var k = P.camSens || 1; cam.yaw -= dx * 0.0062 * k; cam.pitch = clamp(cam.pitch + dy * 0.005 * k, -0.1, 1.35); };
+  P.autoCam = true;
+  var lookIdle = 9;
+  P.look = function (dx, dy) { var k = P.camSens || 1; cam.yaw -= dx * 0.0062 * k; cam.pitch = clamp(cam.pitch + dy * 0.005 * k, -0.1, 1.35); lookIdle = 0; };
   P.zoom = function (d) { cam.dist = clamp(cam.dist + d, 3.5, 16); };
   function viewPos() {
     if (!rt) return { x: 0, y: 0, z: 0 };
@@ -605,7 +684,19 @@ import './render';
   }
   P.view = viewPos;
   function updateCamera(dt) {
-    var v = viewPos(), cp = Math.cos(cam.pitch), ty = v.y + 1.55 + (me.alive && me.form === 'wolf' ? 0.3 : 0);
+    var v = viewPos(), ty = v.y + 1.55 + (me.alive && me.form === 'wolf' ? 0.3 : 0);
+    lookIdle += dt;
+    if (me.alive) {
+      // le point regardé part un peu devant soi quand on court : on voit où l'on va
+      var spd = Math.hypot(me.vx || 0, me.vz || 0);
+      v = { x: v.x + (me.vx || 0) * 0.18, y: v.y, z: v.z + (me.vz || 0) * 0.18 };
+      // sans geste de caméra depuis 1 s, elle revient doucement dans le dos quand on avance (pas en reculant)
+      if (P.autoCam && lookIdle > 1 && spd > 2 && mode() === 'play') {
+        var behind = Math.atan2(me.vx, me.vz) + Math.PI, dfy = angDiff(cam.yaw, behind);
+        if (Math.abs(dfy) < 2.3) cam.yaw += dfy * Math.min(1, dt * 0.9 * Math.min(1, (lookIdle - 1) * 2) * Math.min(1, spd / 4));
+      }
+    }
+    var cp = Math.cos(cam.pitch);
     if (!camPos) camPos = { x: v.x, y: ty, z: v.z };
     var k = Math.min(1, dt * 11);
     camPos.x += (v.x - camPos.x) * k; camPos.z += (v.z - camPos.z) * k; camPos.y += (ty - camPos.y) * Math.min(1, dt * 7);
@@ -619,11 +710,12 @@ import './render';
     }
     rt.C.huts.forEach(function (h) { block(h.x, h.z, 2.5 * h.s); });
     rt.C.structs.forEach(function (st) { if (st.k === 'forge') block(st.x, st.z, 1.3); });
+    rt.C.trees.forEach(function (tr) { if (tr.alive && Math.abs(tr.x - camPos.x) < hd + 2 && Math.abs(tr.z - camPos.z) < hd + 2) block(tr.x, tr.z, 0.55 * (tr.s || 1)); });
     cam.lim = cam.lim === undefined ? lim : cam.lim + (lim - cam.lim) * Math.min(1, dt * (lim < cam.lim ? 20 : 4));
     dist = Math.min(dist, cam.lim);
     var cx = camPos.x + Math.sin(cam.yaw) * cp * dist, cz = camPos.z + Math.cos(cam.yaw) * cp * dist, cy = camPos.y + Math.sin(cam.pitch) * dist;
     cy = Math.max(cy, T.height(cx, cz) + 0.8, 0.5);
-    var cm = Render.camera; cm.position.set(cx + FX.shakeX, cy + FX.shakeY, cz + FX.shakeX * 0.5); cm.lookAt(camPos.x + FX.shakeX * 0.4, camPos.y + FX.shakeY * 0.4, camPos.z);
+    var cm = Render.camera; cm.position.set(cx + FX.shakeX + FX.kickX, cy + FX.shakeY + FX.kickY, cz + FX.shakeX * 0.5 + FX.kickZ); cm.lookAt(camPos.x + FX.shakeX * 0.4, camPos.y + FX.shakeY * 0.4, camPos.z);
     Render.fov(me.alive && me.sprinting ? 68 : me.alive && me.form === 'wolf' ? 66 : 62);
     // lumière de torche
     Render.torch.position.set(v.x, v.y + 2.2, v.z);
@@ -682,7 +774,7 @@ import './render';
     if (pendingZone) { var pz = pendingZone; pendingZone = null; loadZone(pz); }
     if (!rt) return;
     cam.yaw += realDt * 0.25;
-    if (me.model) { var h = Math.max(T.height(me.x, me.z), -0.62); me.model.root.position.set(me.x, h, me.z); me.model.root.rotation.y = cam.yaw + 0.4; me.model.root.visible = true; me.model.setGear(R.tiersOf(me)); me.model.pose({ phase: 0, amt: 0, t: G.time, swing: -1, roll: -1 }); }
+    if (me.model) { var h = Math.max(T.height(me.x, me.z), -0.62); me.model.root.position.set(me.x, h, me.z); me.model.root.rotation.set(0, cam.yaw + 0.4, 0); me.model.root.visible = true; me.model.setGear(R.tiersOf(me)); me.model.pose({ phase: 0, amt: 0, t: G.time, swing: -1, roll: -1 }); }
     updateEnts(realDt); updateAnimals(realDt); updateCamera(realDt); updateAtmosphere();
     var vp = viewPos(); Render.tick(realDt, G.time, rt, vp.x, vp.y, vp.z);
   };

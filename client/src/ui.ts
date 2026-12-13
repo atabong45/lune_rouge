@@ -200,7 +200,9 @@ import { PRESETS, presetById } from '../../shared/presets';
       if (stick && e.pointerId === stick.id) {
         var dx = e.clientX - stick.x, dy = e.clientY - stick.y, r = 46, l = Math.hypot(dx, dy), k = l > r ? r / l : 1;
         el.knob.style.transform = 'translate(' + (dx * k) + 'px,' + (dy * k) + 'px)';
-        P.input.touchMx = Math.max(-1, Math.min(1, dx / r)); P.input.touchMz = Math.max(-1, Math.min(1, -dy / r));
+        // zone morte de 12 % : un pouce posé au centre ne fait pas dériver le personnage
+        var ln = Math.min(1, l / r), dz0 = 0.12, g = ln > dz0 ? (ln - dz0) / (1 - dz0) / (l || 1) : 0;
+        P.input.touchMx = Math.max(-1, Math.min(1, dx * g)); P.input.touchMz = Math.max(-1, Math.min(1, -dy * g));
       } else if (look && e.pointerId === look.id) {
         var ddx = e.clientX - look.x, ddy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY; look.moved += Math.abs(ddx) + Math.abs(ddy);
         if (UI.mode === 'play' || e.pointerType === 'mouse') P.look(ddx, ddy);

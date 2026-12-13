@@ -53,6 +53,13 @@ import '../../core/index';
     }
   };
   FX.shake = function (a) { shake = Math.min(1.2, Math.max(shake, a)); };
+  // poussée de caméra dans une direction (coup reçu / donné), amortie en ~0,2 s : se ressent mieux qu'une vibration au hasard
+  var kick = { x: 0, z: 0, y: 0 }, shN = { x: 0, y: 0, tx: 0, ty: 0, t: 0 };
+  FX.kickX = 0; FX.kickY = 0; FX.kickZ = 0;
+  FX.kick = function (dx, dz, a) { var l = Math.hypot(dx, dz) || 1; kick.x += dx / l * a; kick.z += dz / l * a; kick.y -= a * 0.35; };
+  // vibration du téléphone (désactivable dans les réglages)
+  FX.vibOn = true;
+  FX.haptic = function (ms) { try { if (FX.vibOn && navigator.vibrate) navigator.vibrate(ms); } catch (e) { } };
   FX.stop = function (t) { FX.hitStop = Math.max(FX.hitStop, t); };
 
   // chiffres / textes flottants
@@ -132,6 +139,12 @@ import '../../core/index';
       amb.geometry.attributes.position.needsUpdate = true; amb.geometry.attributes.color.needsUpdate = true; amb.visible = true;
     } else amb.visible = false;
     // secousse
-    if (shake > 0.001) { shake *= Math.pow(0.0015, dt); FX.shakeX = (Math.random() - 0.5) * shake; FX.shakeY = (Math.random() - 0.5) * shake; } else { FX.shakeX = FX.shakeY = 0; shake = 0; }
+    // secousse : bruit lissé (nouvelle cible toutes les 40 ms) plutôt qu'un tirage par image
+    if (shake > 0.001) {
+      shake *= Math.pow(0.0015, dt); shN.t -= dt;
+      if (shN.t <= 0) { shN.t = 0.04; shN.tx = (Math.random() - 0.5) * shake; shN.ty = (Math.random() - 0.5) * shake; }
+      var ks = Math.min(1, dt * 30); shN.x += (shN.tx - shN.x) * ks; shN.y += (shN.ty - shN.y) * ks; FX.shakeX = shN.x; FX.shakeY = shN.y;
+    } else { FX.shakeX = FX.shakeY = 0; shake = 0; shN.x = shN.y = 0; }
+    var kd = Math.pow(0.0005, dt); kick.x *= kd; kick.y *= kd; kick.z *= kd; FX.kickX = kick.x; FX.kickY = kick.y; FX.kickZ = kick.z;
     if (FX.hitStop > 0) FX.hitStop -= dt;
   };

@@ -706,7 +706,8 @@ import './world';
   }
   R.near = near;
   function fightsTick(G, dt) {
-    var i, f, w, t, noise;
+    var i, f, w, t, done = {};
+    strikesTick(G, dt);
     for (i = G.fights.length - 1; i >= 0; i--) {
       f = G.fights[i]; w = G.players[f.wolf]; t = G.players[f.target];
       if (f.manual) { f.idle = (f.idle || 0) + dt; if (f.idle > 6) { G.fights.splice(i, 1); continue; } }
@@ -717,13 +718,10 @@ import './world';
       f = G.fights[i]; w = G.players[f.wolf]; t = G.players[f.target];
       f.inRange = near(G, w, t);
       if (f.inRange && f.any) f.ttl = 25;
-      noise = 0.85 + G.rng() * 0.3;
-      if (!f.manual && f.inRange && !w.human) {
-        if (!(t.human && t.iframes > 0)) R.damage(G, w, t, R.dps(w, G) * dt * noise);
-      }
+      if (!f.manual && f.inRange && !w.human) botStrike(G, w, t, 1, done);
       if (!w.alive || !t.alive || f.noDef) continue;
       // défenseurs : la cible (bot) + ceux qui ont vu l'agression
-      var def = 0, defenders = [];
+      var defenders = [];
       if (!t.human && near(G, t, w) && !(t.ai.fleeT > 0 && t.ai.fleeFrom === w.id)) defenders.push(t);
       for (var k = 0; k < G.players.length && defenders.length < 5; k++) {
         var a = G.players[k];
@@ -736,8 +734,32 @@ import './world';
         if (!near(G, a, w)) { if (w.form === 'wolf' || a.sawAtk[w.id]) a.assist = w.id; continue; }
         a.assist = w.id; defenders.push(a);
       }
-      defenders.forEach(function (d) { def += R.dps(d, G) * (d === t ? (w.form === 'wolf' && !d.ai.bold ? R.PANIC : 1) : 0.8); });
-      if (def > 0 && !(w.human && w.iframes > 0)) R.damage(G, defenders[0], w, def * dt * noise);
+      defenders.forEach(function (d) { botStrike(G, d, w, d === t ? (w.form === 'wolf' && !d.ai.bold ? R.PANIC : 1) : 0.8, done); });
+    }
+  }
+  // Les bots frappent par coups séparés, comme les humains : une préparation visible (R.WIND s), puis le coup,
+  // puis une pause jusqu'au coup suivant. Mêmes dégâts par seconde qu'avant (dps × intervalle par coup),
+  // mais le coup se lit et s'esquive (roulade, ou s'éloigner pendant la préparation).
+  R.WIND = 0.3; R.STRIKE_RANGE = 3.3;
+  function botStrike(G, a, t, mult, done) {
+    if (done[a.id]) return; done[a.id] = 1;
+    var s = a.bh || (a.bh = { cd: G.rng() * 0.25, wind: -1, tgt: -1, m: 1 });
+    if (s.wind >= 0 || s.cd > 0) return;
+    s.wind = R.WIND + Math.min(0, s.cd); s.tgt = t.id; s.m = mult;          // report du temps en trop : même cadence quel que soit le pas de simulation
+    ev(G, { t: 'swing', id: a.id, zone: a.zone, tel: R.WIND, tgt: t.id });
+  }
+  function strikesTick(G, dt) {
+    for (var i = 0; i < G.players.length; i++) {
+      var a = G.players[i], s = a.bh; if (!s) continue;
+      if (s.cd > 0) s.cd -= dt;
+      if (s.wind < 0) continue;
+      s.wind -= dt; if (s.wind > 0) continue;
+      s.cd = Math.max(0.05, R.hitInterval(a) - R.WIND + s.wind); s.wind = -1;
+      var t = G.players[s.tgt];
+      if (!a.alive || !t || !t.alive || t.zone !== a.zone || t.transit > 0 || a.transit > 0) continue;
+      if (G.isViewed(a.zone) && Math.hypot(a.x - t.x, a.z - t.z) > R.STRIKE_RANGE) continue;          // la cible s'est écartée : coup dans le vide
+      if (t.human && t.iframes > 0) continue;                                     // roulade
+      R.damage(G, a, t, R.dps(a, G) * R.hitInterval(a) * s.m * (0.85 + G.rng() * 0.3));
     }
   }
   // témoins d'une agression entre joueurs
@@ -780,7 +802,8 @@ import './world';
         }
       }
     }
-    if (victim.hp <= 0) kill(G, victim, attacker, G.phase === 'night' ? 'night' : attacker ? 'murder' : 'other');
+    // « night » = victime des loups pendant la nuit ; un loup tué la nuit (ou une mort sans tueur) n'en est pas une
+    if (victim.hp <= 0) kill(G, victim, attacker, G.phase === 'night' && attacker && attacker.camp === 'loups' && victim.camp !== 'loups' ? 'night' : attacker ? 'murder' : 'other');
   };
 
   function kill(G, victim, killer, cause) {
@@ -791,7 +814,7 @@ import './world';
     G.players.forEach(function (p) { if (p.assist === victim.id) p.assist = -1; });
     if (cause === 'night') { G.nightDeaths.push({ id: victim.id, zone: victim.zone }); G.stats.kills++; G.nightKills = (G.nightKills || 0) + 1; if (G.hooks.aiCry) G.hooks.aiCry(victim.zone); }
     else if (cause === 'murder' || cause === 'other') {
-      G.dayDeaths.push({ id: victim.id, zone: victim.zone }); if (cause === 'murder') G.stats.kills++;
+      G.dayDeaths.push({ id: victim.id, zone: victim.zone }); if (cause === 'murder' && killer && killer.camp === 'loups' && victim.camp !== 'loups') G.stats.kills++;
       G.say(-1, '💀 ' + victim.name + ' vient de mourir ici' + (killer && cause === 'murder' ? ', tué par ' + killer.name : '') + '. C\'était : ' + roleTxt(G, victim) + '.', 'sys', victim.zone);
       if (killer && cause === 'murder') nonWolvesInZone(G, victim.zone, victim.id).forEach(function (o) { if (!o.human && o.id !== killer.id && !o.sawWolf[victim.id] && victim.camp !== 'loups') addSus(o, killer.id, 5); });
       if (G.hooks.aiPercept) {

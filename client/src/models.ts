@@ -54,6 +54,8 @@ import '../../core/index';
   }
   function ease(x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
   function lerp(a, b, k) { return a + (b - a) * k; }
+  // frappe : part vite et arrive sèchement (sortie cubique), puis reste au contact un court instant
+  function strike(x) { x = x < 0 ? 0 : x > 1 ? 1 : x; x = Math.min(1, x / 0.75); var u = 1 - x; return 1 - u * u * u; }
 
   // ---------- Stickman ----------
   var INK = 0x1b202c;
@@ -182,7 +184,8 @@ import '../../core/index';
         }
         if (s.eat > 0) { aRx = -1.55; eR = -2.05 + Math.sin(t * 20) * 0.12; hdx += 0.12 + Math.sin(t * 20) * 0.05; aRz = 0.25; }
         if (s.swing >= 0) {
-          var q = s.swing, w = ease(q / 0.25), e = q < 0.25 ? 0 : ease((q - 0.25) / 0.3), rc = q < 0.55 ? 0 : ease((q - 0.55) / 0.45);
+          k = Math.max(k, Math.min(1, dtp * 45));     // les coups claquent : les articulations suivent plus vite
+          var wf = s.wf || 0.25, se = wf + (1 - wf) * 0.4, q = s.swing, w = ease(q / wf), e = q < wf ? 0 : strike((q - wf) / (se - wf)), rc = q < se ? 0 : ease((q - se) / (1 - se));
           aRx = -2.9 * w + 3.75 * e - 0.85 * rc; aRz = -0.55 * w * (1 - e); eR = -0.25;
           spy = 0.65 * w - 1.25 * e + 0.6 * rc; spx += 0.32 * Math.sin(Math.min(1, e + rc * 0.3) * PI) * (1 - rc); aLx = 0.5 * e * (1 - rc) - 0.2; hdy = 0;
           if (a < 0.3) { lLx = 0.3 * e * (1 - rc); lRx = -0.35 * e * (1 - rc); kL = 0.3 * e * (1 - rc); }
@@ -283,7 +286,8 @@ import '../../core/index';
         var aLx = -0.2 - sw * 0.95 * a + br * 0.03, aRx = -0.2 + sw * 0.95 * a - br * 0.03, eL = -0.42 - 0.55 * a, eR = eL, aLz = 0.2, aRz = -0.2, cs = 1 + br * 0.028;
         var tx = -0.65 + 0.6 * a, ty = Math.sin(t * 3.1) * (0.3 + 0.2 * a);
         if (s.swing >= 0) {
-          var q = s.swing, wd = ease(q / 0.25), e = q < 0.25 ? 0 : ease((q - 0.25) / 0.3), rc = q < 0.55 ? 0 : ease((q - 0.55) / 0.45), sd = s.side ? 1 : -1;
+          k = Math.max(k, Math.min(1, dtp * 45));
+          var wf = s.wf || 0.25, se = wf + (1 - wf) * 0.4, q = s.swing, wd = ease(q / wf), e = q < wf ? 0 : strike((q - wf) / (se - wf)), rc = q < se ? 0 : ease((q - se) / (1 - se)), sd = s.side ? 1 : -1;
           var ax = -2.5 * wd + 3.2 * e - 0.9 * rc, az = (0.75 * wd - 1.3 * e + 0.55 * rc);
           if (sd > 0) { aLx = ax; aLz = 0.2 + az; eL = -0.3; aRx = 0.45 * wd * (1 - rc); } else { aRx = ax; aRz = -0.2 - az; eR = -0.3; aLx = 0.45 * wd * (1 - rc); }
           spy = sd * (-0.55 * wd + 1.1 * e - 0.55 * rc); spx += 0.3 * Math.sin(Math.min(1, q * 1.3) * PI); jw = 0.25 + 0.6 * wd * (1 - rc); hdy = 0;
@@ -300,7 +304,7 @@ import '../../core/index';
         ap(armL, aLx, 0, aLz, k); ap(armR, aRx, 0, aRz, k); ap(armL.userData.bend, eL, 0, 0, k); ap(armR.userData.bend, eR, 0, 0, k);
         ap(tail, tx, ty, 0, k); tl2.rotation.y = Math.sin(t * 3.1 - 0.8) * 0.4; tl3.rotation.y = Math.sin(t * 3.1 - 1.6) * 0.4;
         earL.rotation.x = -0.3 + Math.sin(t * 1.3) * 0.08; earR.rotation.x = -0.3 + Math.cos(t * 1.1) * 0.08;
-        root.rotation.z = s.dead ? 1.5 : 0;
+        root.rotation.z = s.dead ? 1.5 : (s.bank || 0);
       }
     };
     return w;

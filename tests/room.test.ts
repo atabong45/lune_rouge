@@ -66,7 +66,7 @@ describe('Room : validation des intentions', () => {
     const hp0 = t.hp;
     for (let i = 0; i < 10; i++) room.intent(0, { t: 'atk', yaw: 0 });
     run(0.4);
-    expect(evs(inbox[0], 'swing')).toHaveLength(1);
+    expect(evs(inbox[0], 'swing').filter((e) => e.id === me.id)).toHaveLength(1);
     expect(hp0 - t.hp).toBeGreaterThan(2); expect(hp0 - t.hp).toBeLessThan(4.5);
     // hors de portée : rien
     e.x = t.x = me.x; e.z = t.z = me.z + 9; const hp1 = t.hp; run(0.7); room.intent(0, { t: 'atk', yaw: 0 }); run(0.4);
