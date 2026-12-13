@@ -1,6 +1,6 @@
 # Lune Rouge — Conception de l'IA des bots (v1)
 
-> Statut : **conception à valider**. Aucun code de jeu n'a été modifié. Ce document est la référence pour l'implémentation : chaque étape du plan (§16) renvoie aux sections qui la décrivent.
+> Statut : **conception à valider** (v1.1 : ajout de la triche contrôlée, §4 bis, à ta demande). Aucun code de jeu n'a été modifié. Ce document est la référence pour l'implémentation : chaque étape du plan (§16) renvoie aux sections qui la décrivent.
 >
 > Public visé : un développeur TypeScript avec environ un an d'expérience. Toutes les techniques retenues sont classiques en jeu vidéo, documentées, et se codent sans bibliothèque ni expert : pas de LLM, pas d'apprentissage par renforcement, pas de réseau de neurones.
 
@@ -10,6 +10,7 @@
 2. Diagnostic de l'IA actuelle
 3. Vue d'ensemble : le « cerveau » d'un bot en couches
 4. Perception : ce que le bot a le droit de savoir
+4 bis. Triche contrôlée : les avantages accordés aux bots
 5. Mémoire : faits datés, confiance, oubli
 6. Croyances : qui est loup, qui ment, qui croit quoi
 7. Décision : quelle technique et pourquoi
@@ -36,14 +37,14 @@
 - Les bots **raisonnent** : un villageois accuse quelqu'un *parce qu'*il l'a vu dans la zone du meurtre, ou parce que son alibi ne tient pas, et il le dit avec ces faits.
 - Les loups **mentent de façon cohérente** : alibi préparé, bouc émissaire choisi, couverture mutuelle discrète, parfois sacrifice d'un coéquipier perdu.
 - Les bots peuvent **soupçonner un humain pour de bonnes raisons** et **être convaincus par un bon argument**, mais pas par n'importe quelle phrase.
-- Les bots **ne trichent jamais** : un bot ne connaît que ce qu'il a vu, entendu, ou ce que son rôle lui donne. La difficulté vient de la qualité du raisonnement, pas d'informations cachées.
+- Les bots **ne trichent pas gratuitement** : par défaut, un bot ne connaît que ce qu'il a vu, entendu, ou ce que son rôle lui donne. Quelques **avantages contrôlés** sont accordés là où ils remplacent un système trop coûteux ou compensent une capacité humaine qu'un bot n'a pas (lire un visage, explorer une carte d'un coup d'œil) : ils sont listés au §4 bis, bornés, réglables par niveau, et ne donnent jamais une certitude sur un rôle.
 
 ### Contraintes techniques
 
 | Contrainte | Conséquence pour la conception |
 |---|---|
 | La même `Room` tourne sur le serveur (20 Hz, jusqu'à ~100 salons de 30 joueurs) et dans un téléphone (solo hors ligne) | Budget de calcul strict, réparti dans le temps ; aucune dépendance Node ; aucun thread obligatoire |
-| Information cachée côté serveur (`know` ne contient que ce que CE joueur a vu) | Une façade de perception est le *seul* accès d'un bot à l'état du jeu (§4) |
+| Information cachée côté serveur (`know` ne contient que ce que CE joueur a vu) | Une façade de perception est l'accès normal d'un bot à l'état du jeu (§4) ; les seules exceptions passent par un module `Oracle` qui liste les avantages autorisés (§4 bis) |
 | Déterminisme par graine (`G.rng`, `tools/sim.ts`) | Un flux aléatoire par bot, aucun `Math.random`, découpage du calcul par unités de travail et non par horloge réelle (§15) |
 | Deux niveaux de simulation : zone vue (`ZoneSim`, positions réelles) et zone non vue (résolution abstraite dans `rules.ts`) | Les mêmes objectifs et les mêmes actions, avec deux exécuteurs interchangeables et une conversion propre à chaque transition (§10) |
 | Code hérité en `@ts-nocheck` dans `rules.ts` | Le nouveau code vit dans `core/ai/` en TypeScript strict ; `rules.ts` l'appelle par quelques points d'entrée |
@@ -71,6 +72,8 @@ Lecture de `core/rules.ts` et `core/zonesim.ts` (main, décembre 2026).
 | Votes | `botVote` | Tirage pondéré ; les loups votent selon les déclarations publiques mais sans stratégie ; le premier soir, 88 % de « personne » codé en dur |
 | Paroles | `botSpeak`, `humanSay` | Phrases toutes faites, accusations des loups au hasard (« ce chapeau me dit quelque chose »), réactions au tchat humain par expressions régulières sans mémoire ni vérification |
 | Nuit des villageois | `villagerNightAI` | Une chance sur deux de rentrer vers le village toutes les 20 à 45 s ; aucun regroupement |
+
+Note : depuis ta remarque du 13/12, cette omniscience n'est plus rejetée par principe ; elle est remplacée par un avantage borné et thématique, le flair du loup (A3, §4 bis), qui couvre seulement les zones proches.
 
 Ce qui est bon et qu'on garde : le moteur de combat abstrait (`fightsTick`, `power`), les règles de témoins (transformation vue, agression vue), la séparation zone vue / non vue, le registre des rôles, et `tools/sim.ts`.
 
@@ -153,9 +156,9 @@ interface PlayerView {                        // jamais de role ni de camp !
 }
 ```
 
-`PlayerView` n'a ni `role`, ni `camp`, ni `knows`, ni `sus`. Il est impossible de tricher par accident.
+`PlayerView` n'a ni `role`, ni `camp`, ni `knows`, ni `sus`. Il est impossible de tricher **par accident** : quand on veut donner un avantage, on passe exprès par l'`Oracle` (§4 bis), qui est la seule porte vers l'information cachée.
 
-**Test anti-triche** (§17.1) : en test, la façade enveloppe les joueurs dans un `Proxy` qui lève une erreur sur toute lecture de `role`, `camp`, `knows`, `sus`, `sawWolf` d'un autre joueur, et on fait tourner 200 parties.
+**Test de fuite** (§17.1) : en test, la façade enveloppe les joueurs dans un `Proxy` qui lève une erreur sur toute lecture de `role`, `camp`, `knows`, `sus`, `sawWolf` d'un autre joueur **en dehors de l'Oracle**, et on fait tourner 200 parties. Ainsi les avantages restent ceux qu'on a choisis, et pas des fuites oubliées.
 
 ### 4.2 Les observations (percepts)
 
@@ -175,11 +178,72 @@ Les événements du jeu existants (`ev(G, …)`, `G.say`, `markAttack`, `kill`, 
 | `Vision(target, camp)` | voyante | la voyante seulement |
 | `PackMsg(from, …)` | canal meute | loups seulement |
 
-**Attention aux deux niveaux** : en zone non vue il n'y a pas de positions. On applique alors une **probabilité de remarquer** par paire (bot, événement), tirée une fois avec le flux aléatoire du bot (comme `witRoll` aujourd'hui), pour que le résultat ne dépende pas de la fréquence des ticks.
+**Présences** : un bot connaît toujours la liste des joueurs de sa propre zone (avantage A2, §4 bis), sans test de distance.
+
+**Attention aux deux niveaux** : pour les **actions** (attaque, transformation), en zone non vue il n'y a pas de positions. On applique alors une **probabilité de remarquer** par paire (bot, événement), tirée une fois avec le flux aléatoire du bot (comme `witRoll` aujourd'hui), pour que le résultat ne dépende pas de la fréquence des ticks.
 
 ### 4.3 L'attention (selon la difficulté)
 
 Un humain ne remarque pas tout. Chaque percept « faible » (Seen, Arrived, Gather) passe un test d'attention `p_attention` (0,6 en Facile, 0,85 en Normal, 1,0 en Difficile). Les percepts « forts » (attaque sur soi, transformation, mort annoncée, vote) passent toujours. C'est une façon honnête de régler la difficulté sans tricher dans l'autre sens.
+
+---
+
+## 4 bis. Triche contrôlée : les avantages accordés aux bots
+
+### 4 bis.1 Le principe
+
+Le but n'est pas la pureté, c'est de **challenger le joueur**. Un avantage est accepté s'il remplit l'une de ces deux conditions :
+- **il remplace un système coûteux** à coder ou à calculer, pour un résultat que le joueur ne peut pas distinguer ;
+- **il compense une capacité humaine** que le bot n'a pas (voir l'écran d'un coup d'œil, sentir qu'un joueur hésite, lire un tchat mal écrit).
+
+Et il respecte ces garde-fous :
+1. **jamais de certitude** sur un rôle caché : un avantage donne au plus un indice (un rapport de vraisemblance borné, §6.1), jamais « Paul est loup » ;
+2. **compréhensible et contrable** : le joueur peut deviner ce qui s'est passé (« le loup m'a trouvé parce que j'étais seul près de lui ») et s'en protéger ;
+3. **réglable par niveau** (§14.2) dans `ai.json`, avec un interrupteur par avantage ;
+4. **tracé** : chaque usage apparaît dans la trace de décision (§17.5), pour vérifier en simulation qu'un avantage ne déséquilibre pas tout ;
+5. **une seule porte** : tout passe par le module `core/ai/oracle.ts`, et le test de fuite (§4.1) interdit tout autre accès.
+
+```ts
+interface Oracle {                                      // core/ai/oracle.ts — la liste complète des avantages
+  zoneMap(botId: number): ZoneKnowledge;                // A1 : biomes, ressources, forges de toutes les zones
+  zoneRoster(botId: number, zone: number): number[];    // A2 : qui est dans ma zone (sans test de vue)
+  wolfScent(wolfId: number): ScentReading[];            // A3 : flair de la meute (zones proches)
+  hunch(botId: number, target: number): number;         // A4 : intuition, LR borné et bruité
+  claimCheck(botId: number, speaker: number, claim: LocationClaim): number; // A5 : vérification partielle des alibis
+  deathCry(botId: number): DeathCry[];                  // A6 : cris de mort dans les zones voisines
+}
+```
+
+### 4 bis.2 Les avantages retenus
+
+| Code | Avantage | Pourquoi il vaut le coup | Ce qu'il remplace ou compense | Garde-fou |
+|---|---|---|---|---|
+| **A1** | **Carte connue** : le bot connaît les biomes, les ressources et les forges de toutes les zones dès le début | Le joueur voit le contenu d'une zone d'un coup d'œil et retient la carte ; coder l'exploration et la mémoire de carte coûte cher pour un gain invisible | Système d'exploration et mémoire spatiale | Aucun besoin : ce n'est pas une information sociale |
+| **A2** | **Présences de sa zone** : un bot connaît la liste des joueurs présents dans **sa** zone, même hors vue, sans test de distance | Un humain voit tout le monde à l'écran ; en zone non vue il n'y a pas de positions, donc simuler la vue serait de toute façon approximatif | Lignes de vue et tirages de remarque pour les présences (l'attention reste pour les actions : attaques, transformations) | Seulement sa propre zone, et seulement les présences, pas les actions |
+| **A3** | **Flair du loup** : la nuit, un loup sent combien de villageois se trouvent dans sa zone et dans les zones voisines (distance 1, ou 2 en Difficile), avec un léger flou | Suivre les villageois zone par zone de mémoire est l'une des choses les plus dures à coder ; un loup humain, lui, rôde et regarde. Et c'est thématique : c'est un loup | Le pistage par mémoire de la meute (§13.1 se simplifie beaucoup) ; remplace aussi l'omniscience actuelle de `pickTarget`, qui voit **toutes** les zones | Un nombre seulement (pas les noms ni les rôles) ; portée limitée ; le joueur s'en protège en restant groupé |
+| **A4** | **Intuition** : de temps en temps, un villageois reçoit un petit indice bruité sur le vrai camp d'un joueur qu'il a côtoyé (LR entre 1,1 et 1,4, parfois dans le mauvais sens) | Un humain lit les hésitations, les phrases bizarres, le style d'un joueur ; un bot ne peut pas. Cela remplace aussi l'option coûteuse des mondes possibles (§6.7) pour le niveau Difficile | La lecture des signaux sociaux humains | Plafond par joueur et par jour ; 25 à 35 % des intuitions sont fausses ; jamais suffisante seule pour voter (le seuil de vote exige d'autres indices) |
+| **A5** | **Vérification partielle des alibis** : quand quelqu'un affirme une position, le bot a une petite chance (selon le niveau) de « savoir » s'il dit vrai, comme si un autre villageois le lui avait glissé | Croiser les alibis de 30 joueurs exige que les bots partagent finement leurs souvenirs, ce qui est lourd ; et l'analyse du tchat humain restera imparfaite | Une partie du partage d'informations entre villageois et de la compréhension fine du tchat | Probabilité de 10 % (Facile) à 35 % (Difficile) ; produit un indice E20/E21 atténué, jamais une preuve ; ne s'applique pas aux déclarations de rôle |
+| **A6** | **Cri de mort** : quand quelqu'un meurt la nuit, les joueurs des zones voisines « entendent un cri » et savent dans quelle zone | Donne une vraie réaction de groupe (fuir, se regrouper, aller voir) sans simuler le son ; on peut l'afficher aussi aux humains, ce qui le rend équitable | Simulation sonore | La zone seulement, pas le tueur |
+| **A7** | **Économie simplifiée hors vue** : en zone non vue, un bot peut crafter sans marcher jusqu'à une forge (on ajoute seulement le temps de trajet estimé), et son minage ne vide pas les filons réels | La réconciliation des stocks (§10.3) et les méthodes « trouver une forge » sont parmi les morceaux les plus délicats ; l'effet est invisible pour le joueur, et plutôt à son avantage (les bots ne lui prennent pas ses filons) | Les stocks abstraits, leur réconciliation et une partie des méthodes HTN | En zone vue, les règles normales s'appliquent (le joueur voit le bot aller à la forge et miner un vrai filon) |
+
+### 4 bis.3 Les avantages refusés (trop déloyaux ou trop visibles)
+
+| Refusé | Pourquoi |
+|---|---|
+| Connaître les rôles, même d'un seul joueur | Tue le jeu : le loup humain serait démasqué sans avoir fait d'erreur |
+| Savoir où est le joueur humain en permanence | Le joueur le sentirait vite (« ils me trouvent toujours ») et ne pourrait pas s'en protéger |
+| Lire le canal meute ou les visions de la voyante humaine | Information privée, trahison flagrante |
+| Ignorer les règles de combat (dégâts, vitesse, recharges) | Visible, frustrant, et inutile : le rapport de force suffit |
+| Connaître les votes avant qu'ils soient exprimés | Peu de gain, et triche détectable |
+
+### 4 bis.4 Effet sur le reste de la conception
+
+- §4.2 : les présences dans sa zone viennent de A2 ; les tirages de remarque restent pour les actions.
+- §6 : A4 et A5 entrent comme des indices ordinaires (codes E70 et E71 de l'annexe A) ; l'option mondes possibles (§6.7) n'est plus utile et sort du plan.
+- §10 : A1 donne la carte au planificateur ; A7 supprime la réconciliation des stocks.
+- §13.1 : le choix de la victime de nuit utilise A3 au lieu d'un pistage par mémoire.
+- §14.2 : la force de chaque avantage dépend du niveau (nouvelles lignes du tableau).
+- §16 : environ 5 jours de travail en moins, plus l'étape facultative retirée.
 
 ---
 
@@ -292,9 +356,9 @@ Le bot estime aussi **ce que la table pense** : `pub[j]`, un score de suspicion 
 
 Le loup connaît la vérité, mais il doit **parler comme un villageois**. Il fait donc tourner un second modèle de croyances, `persona`, alimenté uniquement par les informations publiques et par ses propres mensonges, avec les mêmes formules qu'un villageois. Ses accusations sont tirées de `persona` (donc plausibles et argumentées), filtrées par sa stratégie (ne pas accuser un coéquipier, sauf sacrifice). Coût : un second vecteur de N nombres, négligeable.
 
-### 6.7 Option Difficile : mondes possibles (étape facultative)
+### 6.7 Option Difficile : mondes possibles (retirée du plan, remplacée par l'intuition A4)
 
-Pour la difficulté maximale, on peut remplacer la normalisation simple par un échantillonnage : tirer 200 répartitions des rôles compatibles avec les certitudes, pondérer chacune par le produit des LR, et lire `P(loup)` comme la fréquence pondérée. Cela capture les corrélations (« si Paul est loup, alors Marie ne l'est pas, car il n'en reste qu'un »). Coût : 200 × N opérations, uniquement à l'aube et au Conseil, réparti sur plusieurs ticks. **À ne faire que si les métriques montrent que le modèle simple plafonne.**
+Pour la difficulté maximale, on peut remplacer la normalisation simple par un échantillonnage : tirer 200 répartitions des rôles compatibles avec les certitudes, pondérer chacune par le produit des LR, et lire `P(loup)` comme la fréquence pondérée. Cela capture les corrélations (« si Paul est loup, alors Marie ne l'est pas, car il n'en reste qu'un »). Coût : 200 × N opérations, uniquement à l'aube et au Conseil, réparti sur plusieurs ticks. **Avec la triche contrôlée, l'intuition (A4) donne le même gain de difficulté pour bien moins cher : cette option n'est gardée qu'en mémoire.**
 
 ---
 
@@ -512,7 +576,9 @@ temps_estimé   = trajet vers un biome qui a le minerai (graphe des zones, cap d
 | Crafter | près d'une forge réelle (`stationNear`) | si la zone a une forge connue |
 | Combattre | positions, portée, coups | `fightsTick` actuel |
 
-**Stock abstrait d'une zone** : tant que le contenu d'une zone n'a pas été généré (personne ne l'a vue), on lui donne un stock attendu à partir de `oreTable` et du biome (calcul déterministe depuis la graine). Quand un bot mine hors vue, le stock baisse. Quand la zone devient vue et que son contenu est généré, on **réconcilie** : on marque épuisés autant de filons que le stock abstrait en a consommé (choix déterministe : les plus proches du centre). Un humain qui arrive trouve donc bien des filons vidés par les bots.
+**Version retenue (A7, §4 bis)** : hors vue, le minage ne vide pas les filons réels et le craft n'exige pas de marcher jusqu'à une forge (on ajoute le temps estimé). Le paragraphe suivant décrit la version complète, gardée en option si un jour on veut une économie parfaitement partagée.
+
+**Stock abstrait d'une zone (option)** : tant que le contenu d'une zone n'a pas été généré (personne ne l'a vue), on lui donne un stock attendu à partir de `oreTable` et du biome (calcul déterministe depuis la graine). Quand un bot mine hors vue, le stock baisse. Quand la zone devient vue et que son contenu est généré, on **réconcilie** : on marque épuisés autant de filons que le stock abstrait en a consommé (choix déterministe : les plus proches du centre). Un humain qui arrive trouve donc bien des filons vidés par les bots.
 
 ### 10.4 Transitions vue ↔ non vue
 
@@ -618,7 +684,7 @@ Conséquences :
 ### 13.1 Loups : la meute
 
 Les loups partagent un **tableau de meute** (blackboard), légitime car ils se parlent sur le canal meute :
-- **Cible de la nuit** : choisie par une petite enchère au début de la nuit. Valeur d'une cible = menace (voyante déclarée ou probable, villageois qui accuse juste, chasseur probable) × faisabilité (isolée **selon les dernières observations de la meute**, pas selon la vérité du serveur ; faible équipement) × **effet sur le bouc émissaire** (tuer dans une zone où un villageois soupçonné a été vu en fin de jour). La cible la plus haute est retenue ; chaque loup reçoit un rôle (chasseur principal, guetteur qui surveille l'arrivée de témoins).
+- **Cible de la nuit** : choisie par une petite enchère au début de la nuit. Valeur d'une cible = menace (voyante déclarée ou probable, villageois qui accuse juste, chasseur probable) × faisabilité (isolée **selon le flair de la meute**, avantage A3, et ses dernières observations ; faible équipement) × **effet sur le bouc émissaire** (tuer dans une zone où un villageois soupçonné a été vu en fin de jour). La cible la plus haute est retenue ; chaque loup reçoit un rôle (chasseur principal, guetteur qui surveille l'arrivée de témoins).
 - **Alibi préparé** : avant la nuit, chaque loup choisit l'alibi qu'il donnera (une zone où personne de vivant ne l'a vu cette nuit-là, de préférence avec un coéquipier qui pourra confirmer), l'enregistre dans `lies`, et `BuildAlibi` le pousse à être vu en public au bon endroit avant la nuit.
 - **Le jour** : ne pas défendre un coéquipier trop visiblement (l'affinité est surveillée par les villageois, §6.3) ; accuser de façon plausible avec `persona` (§6.6) ; voter avec la majorité si elle vise un villageois.
 - **Sacrifice** (« bus ») : si un coéquipier a `pub` très haut et sera exécuté de toute façon, voter contre lui et même l'accuser pour gagner la confiance du village, si les loups restants y gagnent en espérance (règle de décision simple : P(exécution du coéquipier) > 0,7 **et** il reste au moins un autre loup).
@@ -672,6 +738,10 @@ Les loups partagent un **tableau de meute** (blackboard), légitime car ils se p
 | Coordination de la meute | aucune (chacun sa cible) | cible commune | cible commune + alibis croisés + bouc émissaire |
 | Mensonges des loups | se contredisent parfois | cohérents | cohérents + contre-déclaration + sacrifice |
 | Économie | plans simples, sans opportunisme | complet | complet + optimisation du trajet |
+| A3 Flair du loup | zone actuelle seulement, flou fort | zone + voisines, flou léger | zone + distance 2, flou léger |
+| A4 Intuition | désactivée | LR ≤ 1,25, 35 % fausses | LR ≤ 1,4, 25 % fausses |
+| A5 Vérification d'alibi | 10 % | 20 % | 35 % |
+| A1, A2, A6, A7 | actifs | actifs | actifs |
 
 La difficulté est un réglage de salon (borné par `makeCfg`, comme les autres règles), avec la possibilité de mélanger les niveaux.
 
@@ -743,6 +813,7 @@ core/ai/
   index.ts              // points d'entrée appelés par rules.ts / zonesim.ts / room.ts
   brain.ts              // classe Brain : relie les couches
   scheduler.ts          // AIScheduler (§15.3)
+  oracle.ts             // la seule porte vers l'information cachée : avantages A1–A7 (§4 bis)
   rng.ts                // flux aléatoire par bot
   senses.ts             // façade Senses + PlayerView (§4)
   percepts.ts           // conversion événements → percepts + filtres de visibilité
@@ -783,14 +854,13 @@ tools/
 | # | Contenu | Résultat visible | Effort |
 |---|---|---|---|
 | **0** | Fondations : `rng.ts`, `scheduler.ts`, `senses.ts` + test anti-triche, suppression des `Math.random` des bots, `trace.ts`, métriques de base dans `sim.ts`. On branche le cerveau **sans changer les décisions** (il observe seulement). | Parties reproductibles, rien ne change pour le joueur | 3–4 j |
-| **1** | Perception, mémoire, croyances (§4–6). `botVote`, `hunterAuto`, `voyanteBot` et `pickTarget` lisent les nouvelles croyances (et `pickTarget` n'est plus omniscient). | Votes nettement plus justes, voyante qui inspecte bien, loups qui ne trichent plus | 6–8 j |
+| **1** | Perception, mémoire, croyances (§4–6), module `Oracle` avec A2 à A6 (§4 bis). `botVote`, `hunterAuto`, `voyanteBot` et `pickTarget` lisent les nouvelles croyances (`pickTarget` passe au flair A3). | Votes nettement plus justes, voyante qui inspecte bien, loups qui chassent avec un avantage borné | 5–7 j |
 | **2** | Social : actes, gabarits, analyseur du tchat, accusations argumentées, alibis demandés et donnés, tours de parole (§12.1–12.5). | Les bots parlent avec des faits réels, répondent aux humains, peuvent être convaincus | 7–10 j |
-| **3** | Décision et exécution : utility + engagement (§7–9), HTN, inventaire réel et recettes, deux exécuteurs et stocks abstraits (§10), regroupement nocturne, combat (§11). Remplace `upgradeBot`, `botMoveDay`, `dayBrawls`, `villagerNightAI`, `ZoneSim.wander`. | Les bots minent vraiment, rentrent à temps, ne lâchent pas un travail à 80 %, se groupent la nuit | 10–15 j |
-| **4** | Rôles avancés : meute (cible, alibis croisés, bouc émissaire, sacrifice, contre-déclaration), voyante (révélation), chasseur, votes stratégiques complets (§12.6, §13). | Les loups deviennent de vrais adversaires | 6–9 j |
+| **3** | Décision et exécution : utility + engagement (§7–9), HTN, inventaire réel et recettes, deux exécuteurs et stocks abstraits (§10), regroupement nocturne, combat (§11). Économie simplifiée hors vue (A7) et carte connue (A1). Remplace `upgradeBot`, `botMoveDay`, `dayBrawls`, `villagerNightAI`, `ZoneSim.wander`. | Les bots minent vraiment, rentrent à temps, ne lâchent pas un travail à 80 %, se groupent la nuit | 8–12 j |
+| **4** | Rôles avancés : meute (cible par le flair, alibis croisés, bouc émissaire, sacrifice, contre-déclaration), voyante (révélation), chasseur, votes stratégiques complets (§12.6, §13). | Les loups deviennent de vrais adversaires | 5–8 j |
 | **5** | Personnalités, difficultés (§14), réglage des poids par simulation (`tune.ts`), équilibrage cible 45–55 % par camp en Normal. | Choix Facile / Normal / Difficile au salon | 5–7 j |
-| (6) | Option : mondes possibles pour Difficile (§6.7), seulement si les métriques le justifient. | Raisonnement encore plus fin | 3–4 j |
 
-Total : **environ 37 à 53 jours de travail** pour les étapes 0 à 5, soit 2 à 3 mois à temps partiel. Les étapes 1 et 2 seules donnent déjà l'essentiel du « je me sens challengé » côté social ; l'étape 3 apporte le côté survie crédible.
+Total : **environ 33 à 48 jours de travail** (la triche contrôlée en fait gagner environ 5, et l'étape facultative est retirée) pour les étapes 0 à 5, soit 2 à 3 mois à temps partiel. Les étapes 1 et 2 seules donnent déjà l'essentiel du « je me sens challengé » côté social ; l'étape 3 apporte le côté survie crédible.
 
 ### Interfaces clés (résumé)
 
@@ -815,7 +885,8 @@ export interface Consideration { input(s: Senses, b: BrainState): number; curve:
 
 ### 17.1 Tests unitaires (vitest)
 
-- **Anti-triche** : `Proxy` sur les vues, 200 parties `headless` sans erreur (§4.1).
+- **Fuites** : `Proxy` sur les vues, 200 parties `headless` sans accès caché hors de l'`Oracle` (§4.1).
+- **Avantages** : chaque avantage A1–A7 peut être coupé dans `ai.json` ; la simulation compare les taux de victoire avec et sans, pour vérifier qu'aucun ne décide à lui seul des parties.
 - **Croyances** : un fait compté une seule fois ; normalisation qui somme à `W` ; démasquer un loup fait baisser les autres quand `W` = 1 ; contradiction de position effondre la crédibilité.
 - **Engagement** : à 80 % d'un minage, une option légèrement meilleure ne fait pas basculer ; à 10 %, elle fait basculer ; une interruption P0 suspend puis reprend le plan ; une délibération dont la version a changé est jetée.
 - **Invalidation** : filon épuisé → autre filon de la zone sans repasser par la délibération.
@@ -862,7 +933,8 @@ Situations construites à la main et rejouées : « loup vu en train de se trans
 | Bots trop forts : le village gagne toujours, ou les loups toujours | Cible d'équilibre mesurée par simulation, niveau Facile, et `wolfRatio` déjà réglable |
 | Oscillations entre objectifs | §9.1–9.2 + détecteur d'oscillation + métrique |
 | Bots qui parlent trop | Ordonnanceur de parole, débit borné, anti-radotage |
-| Fuite d'information cachée par un raccourci de code | Façade `Senses` + test `Proxy` dans la CI |
+| Fuite d'information cachée par un raccourci de code | Façade `Senses` + test `Proxy` dans la CI ; les avantages voulus passent tous par l'`Oracle` |
+| Un avantage rend les bots injustes ou « devins » | Garde-fous §4 bis.1 (jamais de certitude, plafond, part d'intuitions fausses), mesure avec et sans chaque avantage, retours de vrais joueurs |
 | Divergence entre exécuteur incarné et abstrait | Un seul module de conversion, test de cohérence, mêmes formules de durée |
 | L'analyseur de tchat comprend mal | Réponse prudente (« tu peux préciser ? »), jeu de phrases de test enrichi avec de vrais messages (les signalements de l'admin montrent le style réel) |
 | Coût CPU sous-estimé | Mesure dès l'étape 0, budget en unités, soupape §15.3 |
@@ -901,6 +973,8 @@ Situations construites à la main et rejouées : « loup vu en train de se trans
 | E51 | Visions annoncées confirmées par les rôles révélés | 0,3 par vision | Normal+ |
 | E52 | Vision annoncée démentie par un rôle révélé | certitude (menteur) | tous |
 | E60 | Accusation sans fait | 1,1 (sur l'accusé), crédibilité de l'accusateur inchangée | tous |
+| E70 | Intuition (A4) | 1,1 à 1,4 vers la vérité, ou l'inverse dans 25–35 % des cas | Normal+ |
+| E71 | Vérification partielle d'alibi (A5) | comme E20 ou E21, atténué à 50 % | tous (probabilité selon le niveau) |
 
 ### Annexe B — Courbes de réponse
 
