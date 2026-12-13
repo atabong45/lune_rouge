@@ -43,10 +43,10 @@ const DEFS = aiCfg.levels as LevelDef[];
 export const LEVEL_NAMES = DEFS.map((d) => d.name);
 export const PROFILES = aiCfg.profiles as Record<string, Traits>;
 
-/** niveau de la partie (clé botLevel de la configuration, Normal par défaut) */
+/** niveau de la partie (clé botLevel de la configuration, Difficile par défaut depuis les rôles de décembre 2026) */
 export function levelOf(cfg: unknown): Level {
   const v = Number((cfg as Record<string, unknown> | undefined)?.botLevel);
-  return (v === 0 || v === 2 ? v : 1) as Level;
+  return (v === 0 || v === 1 ? v : 2) as Level;
 }
 
 /** adresse d'un niveau pour n joueurs : interpolation linéaire dans la table du niveau */

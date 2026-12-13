@@ -64,7 +64,7 @@ import './rules';
   };
 
   // ---------- Village ----------
-  // Voyante : un joueur rencontré le jour même ; 50 % vrai camp apparent, 40 % échec, 10 % fausse vision (elle ne le sait pas)
+  // Voyante : un joueur rencontré le jour même ; 60 % vrai camp apparent, 30 % échec, 10 % fausse vision (elle ne le sait pas)
   function seerRoll(G, t) {
     var pr = prm('voyante'), r = G.rng(), appear = t.camp === 'loups' && t.role !== 'loup_masque' ? 'loups' : 'village';
     if (r < pr.ok) return appear;

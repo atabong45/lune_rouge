@@ -68,13 +68,13 @@ describe('mécaniques communes', () => {
 });
 
 describe('pouvoirs du village', () => {
-  it('Voyante : seulement un joueur rencontré ; 50 % vrai, 40 % trouble, 10 % faux ; le Masqué paraît villageois', () => {
+  it('Voyante : seulement un joueur rencontré ; 60 % vrai, 30 % trouble, 10 % faux ; le Masqué paraît villageois', () => {
     const G = game(12, 5), v = as(G, G.players[1], 'voyante'), w = as(G, G.players[2], 'loup'), m = as(G, G.players[3], 'loup_masque');
     toPhase(G, 'night');
     expect(R.inspect(G, w.id, v)).toBeNull();      // pas rencontré
     const tally: Record<string, number> = {};
     for (let i = 0; i < 2000; i++) { v.inspected = false; delete v.knows[w.id]; meet(G, v, w); const r = R.inspect(G, w.id, v)!; tally[r] = (tally[r] || 0) + 1; }
-    expect(tally.loup / 2000).toBeCloseTo(0.5, 1); expect(tally.trouble / 2000).toBeCloseTo(0.4, 1); expect(tally.village / 2000).toBeCloseTo(0.1, 1);
+    expect(tally.loup / 2000).toBeCloseTo(0.6, 1); expect(tally.trouble / 2000).toBeCloseTo(0.3, 1); expect(tally.village / 2000).toBeCloseTo(0.1, 1);
     let masked = 0;
     for (let i = 0; i < 400; i++) { v.inspected = false; meet(G, v, m); if (R.inspect(G, m.id, v) === 'loup') masked++; }
     expect(masked / 400).toBeLessThan(0.2);       // seulement par fausse vision
@@ -188,5 +188,18 @@ describe('parties complètes', () => {
       let g = 0; while (!G.over && g++ < 40000) { R.step(G, 0.25); G.events.length = 0; }
       expect(G.over, 'n=' + n + ' graine ' + (s * 13 + n)).toBeTruthy();
     }
+  });
+});
+
+describe('réglages de décembre 2026 (2)', () => {
+  it('limite de jours automatique : nombre de loups + 4, sauf si l\'hôte la fixe', () => {
+    for (const n of [6, 12, 24]) {
+      const G = game(n, 21), w = G.players.filter((p) => p.camp === 'loups').length;
+      expect(G.cfg.cycleLimit).toBe(w + 4);
+    }
+    expect(game(12, 21, { cycleLimit: 9 }).cfg.cycleLimit).toBe(9);
+  });
+  it('les bots sont en Difficile par défaut', () => {
+    expect(game().cfg.botLevel).toBe(2);
   });
 });

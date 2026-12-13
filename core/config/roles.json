@@ -22,11 +22,11 @@
       "name": "Voyante",
       "camp": "village",
       "icon": "🔮",
-      "desc": "Chaque nuit, tu sondes un joueur que tu as rencontré dans la journée (moins de 50 m pendant 5 s). La vision réussit une fois sur deux, échoue parfois, et ment rarement sans que tu le saches.",
+      "desc": "Chaque nuit, tu sondes un joueur que tu as rencontré dans la journée (moins de 50 m pendant 5 s). La vision réussit 6 fois sur 10, échoue 3 fois sur 10, et ment 1 fois sur 10 sans que tu le saches.",
       "wave": 1,
       "params": {
-        "ok": 0.5,
-        "fail": 0.4
+        "ok": 0.6,
+        "fail": 0.3
       },
       "power": {
         "icon": "🔮",

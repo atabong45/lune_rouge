@@ -105,6 +105,7 @@ import './world';
     }
     var wolves = players.filter(function (p) { return p.camp === 'loups'; });
     wolves.forEach(function (w) { wolves.forEach(function (o) { if (o !== w) w.knows[o.id] = 'loup'; }); });
+    if (!cfg.cycleLimit) cfg.cycleLimit = wolves.length + D.AUTO_DAYS;     // limite de jours automatique : nombre de loups + 4
     var G = {
       seed: seed, cfg: cfg, world: world, players: players, human: players[0], n: n, time: 0, phase: 'assembly', phaseT: cfg.assemblyLen, dayNum: 1, dayDeaths: [], dayMurders: 0, seenT: 0,
       fights: [], council: null, over: null, log: [], seq: 0, events: [], rng: rng, viewZone: nh ? 0 : -1, hooks: {},
@@ -578,7 +579,7 @@ import './world';
     if (wolves.length > 1 && wolves.some(function (w) { return w.human; })) G.say(-1, '🐺 La meute est éveillée. Appuie sur « Se transformer » pour chasser.', 'meute');
     ev(G, { t: 'phase', phase: 'night' });
   }
-  // vision de la Voyante : voir core/powers.ts (rencontre du jour, 50 / 40 / 10 %)
+  // vision de la Voyante : voir core/powers.ts (rencontre du jour, 60 / 30 / 10 %)
   R.inspect = function (G, targetId, seer) { return LR.Pow.inspect(G, seer || G.human, targetId); };
 
   function nonWolvesInZone(G, zid, exceptId) {

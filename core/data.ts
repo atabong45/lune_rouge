@@ -220,7 +220,7 @@ import effectsCfg from './config/effects.json';
     'Inès', 'Boris', 'Solange', 'Thierry', 'Diane', 'Achille', 'Paule', 'Rodrigue', 'Linda', 'Serge', 'Nina', 'Gaël'];
 
   // ---------- Cycle ----------
-  D.DAY_LEN = balance.cycle.dayLen; D.DAY1_LEN = balance.cycle.day1Len; D.NIGHT_LEN = balance.cycle.nightLen; D.COUNCIL_LEN = balance.cycle.councilLen; D.ASSEMBLY_LEN = balance.cycle.assemblyLen; D.CYCLE_LIMIT = balance.cycle.cycleLimit;
+  D.DAY_LEN = balance.cycle.dayLen; D.DAY1_LEN = balance.cycle.day1Len; D.NIGHT_LEN = balance.cycle.nightLen; D.COUNCIL_LEN = balance.cycle.councilLen; D.ASSEMBLY_LEN = balance.cycle.assemblyLen; D.CYCLE_LIMIT = balance.cycle.cycleLimit; D.AUTO_DAYS = balance.cycle.autoDays;
 
   // ---------- Règles du monde (paramétrables par partie) ----------
   // [valeur par défaut, minimum, maximum]

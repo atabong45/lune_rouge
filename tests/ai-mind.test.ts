@@ -7,8 +7,8 @@ import { levelCfg, levelOf, makeMind, PROFILES, skillFor } from '../core/ai/mind
 
 describe('IA : niveaux et personnalités', () => {
   it('le niveau vient de la configuration, Normal par défaut', () => {
-    expect(levelOf({})).toBe(1); expect(levelOf({ botLevel: 0 })).toBe(0); expect(levelOf({ botLevel: 2 })).toBe(2);
-    expect(levelOf({ botLevel: 7 })).toBe(1); expect(levelOf(undefined)).toBe(1);
+    expect(levelOf({})).toBe(2); expect(levelOf({ botLevel: 0 })).toBe(0); expect(levelOf({ botLevel: 1 })).toBe(1);
+    expect(levelOf({ botLevel: 7 })).toBe(2); expect(levelOf(undefined)).toBe(2);
   });
   it('Facile vaut 0 et Difficile 1 partout ; Normal suit sa table selon la taille', () => {
     for (const n of [6, 10, 30]) { expect(skillFor(0, n)).toBe(0); expect(skillFor(2, n)).toBe(1); }

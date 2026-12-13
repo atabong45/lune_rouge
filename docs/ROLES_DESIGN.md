@@ -1,6 +1,6 @@
 # Lune Rouge — conception des rôles (catalogue et rééquilibrage)
 
-Version 3.0 du 13 décembre 2026 : **implémentée sur `main`**. La v2.0 (retours de Stéphane sur la v1.0) a été validée avec quelques changements, listés au §0 bis. Les chiffres vivent dans `core/config/roles.json` et `core/config/effects.json` ; le code des pouvoirs est dans `core/powers.ts`.
+Version 3.1 du 13 décembre 2026 : **implémentée sur `main`**. La v2.0 (retours de Stéphane sur la v1.0) a été validée avec quelques changements, listés au §0 bis. Les chiffres vivent dans `core/config/roles.json` et `core/config/effects.json` ; le code des pouvoirs est dans `core/powers.ts`.
 
 Objectif : des rôles dans les deux camps, intéressants à jouer mais jamais surpuissants, construits surtout sur les effets, avec des chiffres réglables dans les JSON. L'équilibrage final se fera entre humains ; les bots ont un comportement minimal et sûr pour chaque rôle.
 
@@ -21,7 +21,7 @@ Objectif : des rôles dans les deux camps, intéressants à jouer mais jamais su
 
 1. **Régénération = 5 % des PV max par seconde et par niveau** (choix de Stéphane). C'est fort : la Régénération I de la Guérisseuse (60 s) rend environ 3 fois les PV max, une Tisane (30 s) 1,5 fois. Réglage : `regeneration.step` dans `effects.json` (0,05).
 2. **Doyen** : au lieu de Résistance X, un effet dédié **Immunité** (`immunite`, ✳️) qui annule tous les dégâts pendant 5 s. Au même instant, **Régénération IV et Vitesse II pendant 8 s** (Vitesse II est mon choix par défaut, réglable avec `speedLvl` dans `roles.json`). Régénération IV pendant 8 s rend à peu près tous ses PV.
-3. **Voyante 50 / 40 / 10, Loup Devin 70 / 30 sans nouvel essai, Chasseur 60 / 30 / 10** : les chiffres de Stéphane, pas mes propositions du §7.1.
+3. **Voyante 60 / 30 / 10** (v3.1, au lieu de 50 / 40 / 10), **Loup Devin 70 / 30 sans nouvel essai, Chasseur 60 / 30 / 10** : les chiffres de Stéphane.
 4. Des quatre rôles proposés au §7.2, seule l'**Apprentie voyante** 🕯️ est ajoutée.
 5. **Rencontre** : 5 s cumulées à moins de 50 m dans la zone regardée, ou simplement la même zone ailleurs. Le temps passé au Conseil ne compte pas (tout le monde y est réuni).
 6. **Simplet** : épargné une seule fois.
@@ -29,7 +29,22 @@ Objectif : des rôles dans les deux camps, intéressants à jouer mais jamais su
 8. **Potions** : elles se boivent et se retrouvent dans les tombes, mais ne se donnent pas (le jeu n'a pas d'action « donner »). L'Herboriste bot ne fabrique pas de vraies potions : il se soigne directement (Régénération I, 30 s, 2 fois par jour au plus).
 9. **Nouveaux réglages au salon** : composition auto ou libre (chaque rôle coché ou non), et révélation du rôle à la mort (rien, le camp, ou le rôle).
 10. **Interface** : un bouton ✨ (touche G) pour le pouvoir de son rôle, un bouton « 🧪 Boire » pour les potions, une catégorie « Potions » dans l'artisanat de l'Herboriste.
-11. **Simulation** (60 parties par taille, bots seuls) : aucune partie bloquée de 6 à 24 joueurs. Avec un tiers de loups et les nouveaux rôles, les loups gagnent bien plus souvent (village 65 % à 6 joueurs, 10 à 15 % entre 8 et 24). L'équilibrage reste à faire entre humains ; le premier levier est `wolfRatio`.
+11. **Simulation de la v3.0** (60 parties par taille, bots seuls) : aucune partie bloquée de 6 à 24 joueurs. Avec un tiers de loups et les nouveaux rôles, les loups gagnent bien plus souvent (village 65 % à 6 joueurs, 10 à 15 % entre 8 et 24). L'équilibrage reste à faire entre humains ; le premier levier est `wolfRatio`.
+
+### v3.1 (13 décembre 2026, soir) : pourquoi le village perdait, et les réglages choisis
+
+Analyse sur 60 parties par taille entre bots (scripts dans `analyse-village/`) :
+1. **Niveau Normal des bots** : réglé avant les rôles, pour un jeu à moins de loups et à Voyante infaillible ; ses villageois étaient trop distraits. En Difficile, le village gagnait 58 à 80 %.
+2. **Vote en bloc des loups** : ils votent ensemble dans 87 à 93 % des Conseils, les villageois dispersent leurs voix ; seulement 8 à 13 % d'exécutions justes.
+3. **Voyante** moins fiable, **limite de 7 jours** (75 à 88 % des victoires des loups à 16–24 joueurs), puis le tiers de loups et leurs effets de nuit. Régénération et rôles spéciaux des loups : sans effet mesurable.
+
+Choix de Stéphane :
+- **Bots en Difficile par défaut** (`botLevel` 2 dans `balance.json`, puce « Difficile » cochée au salon, en solo comme en multijoueur) ; Facile et Normal restent au choix.
+- **Limite de jours automatique = nombre de loups + 4** (`cycleLimit` 0 = automatique, `autoDays` 4 ; l'hôte peut toujours fixer un nombre).
+- **Voyante 60 / 30 / 10**.
+- `wolfRatio` inchangé (0,33).
+
+Résultat en simulation (60 parties par taille, 30 à 30 joueurs) : le village gagne **72 % à 6 joueurs, 62 % à 8, 80 % à 12, 83 % à 16, 98 % à 24, 93 % à 30**, avec 45 à 82 % d'exécutions justes. Aucune partie bloquée. Les bots villageois en Difficile sont maintenant trop forts dans les grandes parties ; à suivre avec de vrais joueurs.
 
 ---
 
@@ -108,8 +123,8 @@ Pas de pouvoir. Bot : comportement actuel.
 
 #### Voyante 🔮
 - **Capacité** : chaque nuit, choisit un joueur **rencontré pendant le jour même**. Résultat tiré au sort :
-  - **50 %** : elle apprend son **camp apparent** (le Loup Masqué paraît villageois) ;
-  - **40 %** : la vision **échoue** (« Ta vision reste trouble cette nuit ») ;
+  - **60 %** (v3.1) : elle apprend son **camp apparent** (le Loup Masqué paraît villageois) ;
+  - **30 %** (v3.1) : la vision **échoue** (« Ta vision reste trouble cette nuit ») ;
   - **10 %** : **fausse vision** : elle reçoit le camp inverse, présenté comme une vision normale.
 - **Interactions** : Loup Masqué ; la Guérisseuse peut la protéger ; le Loup Devin peut la trouver ; une fausse vision démentie par la révélation à la mort peut la faire passer pour une menteuse.
 - **Difficulté** : M (rencontres + tirage).

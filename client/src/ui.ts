@@ -76,8 +76,8 @@ import './play';
       c.onclick = function () { c.classList.toggle('on'); Sfx.init(); Sfx.play('click'); };
     });
     // niveau des bots : préréglage des atouts (Facile retire l'intuition et la vérification des alibis), mémorisé
-    var lvl = '1';
-    try { lvl = localStorage.getItem('lr_level') || '1'; } catch (e) { }
+    var lvl = '2';
+    try { lvl = localStorage.getItem('lr_level2') || '2'; } catch (e) { }
     each(el.segLevel, '.chip', function (c) {
       c.classList.toggle('on', c.getAttribute('data-v') === lvl);
       c.onclick = function () {
@@ -90,9 +90,9 @@ import './play';
       Sfx.init(); Sfx.play('open');
       var cfg = {}, off = {};
       each(el.segAdv, '.chip', function (c) { var k = c.getAttribute('data-v'), on = c.classList.contains('on'); cfg['adv' + k] = on ? 1 : 0; if (!on) off[k] = 1; });
-      cfg.botLevel = +(segVal(el.segLevel) || 1);
+      cfg.botLevel = +(segVal(el.segLevel) || 2);
       var o = { name: (el.inName.value || 'Joueur').trim().slice(0, 14) || 'Joueur', n: +segVal(el.segN) || 8, role: segVal(el.segRole) || 'random', cfg: cfg };
-      try { localStorage.setItem('lr_name', o.name); localStorage.setItem('lr_adv_off', JSON.stringify(off)); localStorage.setItem('lr_level', String(cfg.botLevel)); } catch (e) { }
+      try { localStorage.setItem('lr_name', o.name); localStorage.setItem('lr_adv_off', JSON.stringify(off)); localStorage.setItem('lr_level2', String(cfg.botLevel)); } catch (e) { }
       if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) { try { var d = document.documentElement; if (d.requestFullscreen && !document.fullscreenElement) d.requestFullscreen().then(function () { try { screen.orientation.lock('landscape').catch(function () { }); } catch (e) { } }).catch(function () { }); } catch (e) { } }
       hooks.start && hooks.start(o);
     };

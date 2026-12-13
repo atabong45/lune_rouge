@@ -78,7 +78,9 @@
     "nightLen": 120,
     "councilLen": 40,
     "assemblyLen": 40,
-    "cycleLimit": 7
+    "cycleLimit": 0,
+    "_cycleLimit": "0 = automatique : nombre de loups + autoDays",
+    "autoDays": 4
   },
   "cfgSpec": {
     "maxPlayers": [
@@ -152,8 +154,8 @@
       180
     ],
     "cycleLimit": [
-      7,
-      2,
+      0,
+      0,
       20
     ],
     "foodHeal": [
@@ -202,7 +204,7 @@
       1
     ],
     "botLevel": [
-      1,
+      2,
       0,
       2
     ],
