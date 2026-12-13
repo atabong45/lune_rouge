@@ -6,6 +6,7 @@ import './fx';
 import './models';
 import './render';
 import './play';
+import './tips';
 import './ui';
 import { LocalHost } from './host';
 import { LobbyUI } from './lobby';

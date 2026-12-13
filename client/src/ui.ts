@@ -9,7 +9,7 @@ import './play';
   var G = null, me = null, hooks = {};
   var $ = function (id) { return document.getElementById(id); };
   var el = {};
-  var packMode = false, bagTab = 'inv', bagSel = null, craftCat = 'all', lastTap = 0, hpPrev = -1, lastPhaseSoon = false, mapKind = 'view', mapHit = [], powerKind = '', lastLogId = 0, councilLogFrom = 0, endTimer = 0;
+  var eqTap = { u: -1, t: 0 }, packMode = false, bagTab = 'inv', bagSel = null, craftCat = 'all', lastTap = 0, hpPrev = -1, lastPhaseSoon = false, mapKind = 'view', mapHit = [], powerKind = '', lastLogId = 0, councilLogFrom = 0, endTimer = 0;
   var feedItems = [], bannerT = 0, hudAcc = 0, mapAcc = 0, lastCouncilKey = '';
   // textes du panneau de pouvoir, par rôle
   var POWER_HINT = {
@@ -19,6 +19,13 @@ import './play';
     loup_devin: 'Une seule fois dans la partie : un joueur rencontré aujourd\'hui. 70 % de chances d\'apprendre son rôle exact.'
   };
   var POWER_EMPTY = { voyante: 'tu n\'as rencontré personne aujourd\'hui.', guerisseuse: 'approche-toi à moins de 10 m de quelqu\'un.', crieur: 'tu n\'as encore rencontré personne.', loup_devin: 'tu n\'as rencontré personne aujourd\'hui.' };
+  // info-bulle de l'horloge, par phase
+  var PHASE_TIP = {
+    assembly: '🏡 Assemblée : tout le monde se retrouve au village avant le premier jour. Le temps restant est affiché à droite.',
+    day: '☀️ Jour : explore, récolte, fabrique ton équipement. À la fin du jour vient le Conseil.',
+    council: '⚖️ Conseil : le village vote pour éliminer un suspect. Le panneau de vote s\'ouvre tout seul.',
+    night: '🌙 Nuit : les loups se transforment et chassent. Reste en groupe ou au village jusqu\'à l\'aube.'
+  };
   // astuce de la carte de rôle
   var ROLE_TIP = {
     loup: 'fabrique vite une épée : transformé, tu frappes plus fort la nuit (Force II). À l\'aube, fuis et redeviens humain.',
@@ -116,7 +123,7 @@ import './play';
     el.bFull.onclick = function () { try { var d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen(); } catch (e) { } };
     el.specNext.onclick = function () { P.nextSpectate(); };
     el.specFast.onclick = function () { UI.timeScale = UI.timeScale === 1 ? 3 : 1; el.specFast.textContent = UI.timeScale === 1 ? '⏩ ×3' : '⏸ ×1'; };
-    el.roleChip.onclick = function () { if (me) UI.toast(D.ROLES[me.role].icon + ' ' + D.ROLES[me.role].name + ' — ' + D.ROLES[me.role].desc, ''); };
+    LR.Tips.install();
     el.cAbst.onclick = function () { if (G && G.council) { P.send({ t: 'vote', id: -1 }); } };
     el.map.addEventListener('pointerdown', function (e) { if (e.target === el.mapc) mapClick(e); });
   };
@@ -279,7 +286,7 @@ import './play';
   // ---------- Sac unifié : équipement | inventaire | fabrication ----------
   function tierDot(it) { var c = it.kind === 'armor' ? D.TIER_COLOR[it.tier] : it.kind === 'tool' ? D.TOOL_COLOR[it.tier] : null; return c === null ? '' : '<span class="tier" style="background:' + hex(c) + '"></span>'; }
   function durBar(g) { var r = g.dur / g.max; return '<div class="dur"><i style="width:' + Math.round(100 * r) + '%;background:' + (r < 0.25 ? '#ff5a4a' : r < 0.6 ? '#f6c453' : '#63d683') + '"></i></div>'; }
-  function costHtml(cost) { var h = ''; for (var k in cost) { var have = Inv.count(me, k); h += '<span class="' + (have >= cost[k] ? 'y' : 'n') + '">' + ico(k) + ' ' + Math.min(have, 99) + '/' + cost[k] + '</span>'; } return h; }
+  function costHtml(cost) { var h = ''; for (var k in cost) { var have = Inv.count(me, k); h += '<span class="' + (have >= cost[k] ? 'y' : 'n') + '" data-tip="' + esc(itemTip(k) + '\nTu en as ' + have + ', il en faut ' + cost[k] + '.') + '">' + ico(k) + ' ' + Math.min(have, 99) + '/' + cost[k] + '</span>'; } return h; }
   function recipeVisible(r) {
     if (r.role) return r.role === me.role;     // potions : réservées à l'Herboriste
     if (r.place || r.fire) return true;
@@ -296,12 +303,13 @@ import './play';
     h = '<div class="sect">Équipement</div><div class="slots">';
     for (i = 0; i < 4; i++) {
       var q = me.equip[i];
-      h += q ? '<div class="slot" data-u="' + i + '" title="Retirer">' + D.ITEMS[q.id].icon + tierDot(D.ITEMS[q.id]) + durBar(q) + '</div>' : '<div class="slot empty"><span class="ph">' + D.SLOT_ICON[i] + '</span></div>';
+      h += q ? '<div class="slot" data-u="' + i + '">' + D.ITEMS[q.id].icon + tierDot(D.ITEMS[q.id]) + durBar(q) + '</div>' : '<div class="slot empty"><span class="ph">' + D.SLOT_ICON[i] + '</span></div>';
     }
-    h += '</div><div class="scroll"><div class="stats"><div>❤️ PV <b>' + Math.round(stt.hp) + '</b></div><div>🛡️ Défense <b>' + Math.round(stt.def * 100) + '%</b></div><div>👟 Vitesse <b>' + (stt.spd >= 0 ? '+' : '') + Math.round(stt.spd * 100) + '%</b></div>' +
-      '<div>💪 Force <b>+' + Math.round(stt.force * 100) + '%</b></div><div>🍀 Chance <b>+' + Math.round(stt.luck * 100) + '%</b></div><div>🔥 Feu <b>' + Math.round(stt.fire * 100) + '%</b></div>' +
-      '<div>👁️ Nuit <b>' + Math.round(26 + stt.vis * 1.4) + ' m</b></div><div>⚔️ Dégâts <b>' + (Math.round(R.baseDmg(me) * R.dmgMult(G, me) * (1 + stt.force) * 10) / 10) + '</b></div>' +
-      '<div>🪓 Hache <b>' + toolName('hache') + '</b></div><div>⛏️ Pioche <b>' + toolName('pioche') + '</b></div><div>🗡️ Épée <b>' + toolName('epee') + '</b></div></div></div>';
+    var tt = function (t) { return ' data-tip="' + esc(t) + '"'; };
+    h += '</div><div class="scroll"><div class="stats"><div' + tt('Tes points de vie maximum (armure et effets compris).') + '>❤️ PV <b>' + Math.round(stt.hp) + '</b></div><div' + tt('Part des dégâts que ton armure absorbe.') + '>🛡️ Défense <b>' + Math.round(stt.def * 100) + '%</b></div><div' + tt('Bonus ou malus de vitesse de course.') + '>👟 Vitesse <b>' + (stt.spd >= 0 ? '+' : '') + Math.round(stt.spd * 100) + '%</b></div>' +
+      '<div' + tt('Bonus de dégâts de tes coups.') + '>💪 Force <b>+' + Math.round(stt.force * 100) + '%</b></div><div' + tt('Plus de butin dans les coffres et en minant.') + '>🍀 Chance <b>+' + Math.round(stt.luck * 100) + '%</b></div><div' + tt('Protection contre la chaleur et le feu.') + '>🔥 Feu <b>' + Math.round(stt.fire * 100) + '%</b></div>' +
+      '<div' + tt('Jusqu\'où tu vois la nuit.') + '>👁️ Nuit <b>' + Math.round(26 + stt.vis * 1.4) + ' m</b></div><div' + tt('Dégâts d\'un coup, avec ton arme actuelle.') + '>⚔️ Dégâts <b>' + (Math.round(R.baseDmg(me) * R.dmgMult(G, me) * (1 + stt.force) * 10) / 10) + '</b></div>' +
+      '<div' + tt('Ta meilleure hache : plus elle est bonne, plus tu coupes vite.') + '>🪓 Hache <b>' + toolName('hache') + '</b></div><div' + tt('Ta meilleure pioche : il en faut une assez bonne pour miner le fer, puis le diamant.') + '>⛏️ Pioche <b>' + toolName('pioche') + '</b></div><div' + tt('Ta meilleure épée : elle fixe tes dégâts.') + '>🗡️ Épée <b>' + toolName('epee') + '</b></div></div></div>';
     el.colEq.innerHTML = h;
     // --- inventaire
     h = '<div class="sect">Sac <span style="opacity:.7">' + me.inv.length + '/24</span></div><div class="scroll"><div class="inv">';
@@ -362,8 +370,27 @@ import './play';
     each(el.colInv, '[data-a]', function (b) { b.onclick = function () { bagAct(b.getAttribute('data-a')); }; });
     each(el.colCraft, '[data-r]', function (b) { b.onclick = function () { craftAct(b.getAttribute('data-r')); }; });
     each(el.colCraft, '[data-c]', function (b) { b.onclick = function () { craftCat = b.getAttribute('data-c'); Sfx.play('click'); renderBag(); }; });
-    each(el.colEq, '[data-u]', function (b) { b.onclick = function () { P.send({ t: 'unequip', slot: +b.getAttribute('data-u') }); }; });
+    // 1er toucher : ce que c'est ; 2e toucher (dans les 3 s) : on retire la pièce
+    each(el.colEq, '[data-u]', function (b) {
+      b.onclick = function () {
+        var u = +b.getAttribute('data-u'), q = me.equip[u], now = performance.now(); if (!q) return;
+        if (eqTap.u === u && now - eqTap.t < 3000) { eqTap.u = -1; LR.Tips.hide(); P.send({ t: 'unequip', slot: u }); return; }
+        eqTap.u = u; eqTap.t = now; Sfx.play('click');
+        var it = D.ITEMS[q.id];
+        LR.Tips.show(b, it.icon + ' ' + it.name + ' : ' + gearDesc(it) + ', durabilité ' + q.dur + '/' + q.max + '.\nTouche encore pour la retirer.');
+      };
+    });
   }
+  // texte de l'info-bulle d'un effet : nom, niveau, valeur réelle, durée et origine
+  var FX_SRC = { 'loup-nuit': 'ta forme de loup, la nuit', 'loup-jour': 'ta forme de loup, le jour', traqueur: 'Loup traqueur', alpha: 'Loup alpha proche', masque: 'Loup masqué', doyen: 'Doyen', herboriste: 'Herboriste', mineur: 'Mineur', potion: 'potion', hurlement: 'hurlement de la meute', 'doyen-malediction': 'malédiction du Doyen', 'alpha-mort': 'mort du Loup alpha' };
+  function fxTip(f) {
+    var E = LR.Effects, d = E.DEFS[f.id], pct = Math.round(Math.abs(d.step) * f.lvl * 100);
+    var desc = d.desc.replace(/\d+ %/, pct + ' %').replace(/ (et )?par niveau/, '');
+    var src = String(f.src || ''), who = FX_SRC[src] || (src.indexOf('soin') === 0 ? 'soin de la Guérisseuse' : D.ROLES[src] ? D.ROLES[src].name : D.ITEMS[src] ? D.ITEMS[src].name : '');
+    var when = f.t < 0 ? (who ? 'Tant que dure : ' + who + '.' : 'Effet permanent.') : f.t > 9000 ? 'Jusqu\'à la fin de la partie' + (who ? ' (' + who + ')' : '') + '.' : 'Encore ' + Math.ceil(f.t) + ' s' + (who ? ' (' + who + ')' : '') + '.';
+    return d.icon + ' ' + d.name + ' ' + E.ROMAN[f.lvl] + ' : ' + desc + '.\n' + when;
+  }
+  function itemTip(id) { var it = D.ITEMS[id]; return it ? it.icon + ' ' + it.name + (it.desc ? ' : ' + it.desc : '') : id; }
   function each(root, sel, fn) { Array.prototype.forEach.call(root.querySelectorAll(sel), fn); }
   function quickUse(ix) {
     var g = me.inv[ix]; if (!g) return; var it = D.ITEMS[g.id]; bagSel = ix;
@@ -623,6 +650,7 @@ import './play';
     hudAcc += dt; if (hudAcc < 0.08 && !force) return; hudAcc = 0;
     var role = D.ROLES[me.role];
     el.roleChip.textContent = role.icon + ' ' + role.name + (me.form === 'wolf' ? ' · 🐺 loup' : '') + (me.alive ? '' : ' · 💀');
+    if (UI._tipRole !== me.role) { UI._tipRole = me.role; el.roleChip.setAttribute('data-tip', role.icon + ' ' + role.name + ' (camp ' + (me.camp === 'loups' ? 'des loups' : 'du village') + ') : ' + role.desc + (ROLE_TIP[me.role] ? '\nAstuce : ' + ROLE_TIP[me.role] : '')); }
     var hpr = Math.max(0, me.hp / me.maxHp); el.hpFill.style.width = 100 * hpr + '%'; el.hpLag.style.width = 100 * hpr + '%'; el.hpBar.classList.toggle('low', me.alive && hpr < 0.3);
     el.hpTxt.textContent = '❤ ' + Math.ceil(me.hp) + ' / ' + Math.round(me.maxHp);
     el.stFill.style.width = Math.max(0, Math.min(100, 100 * (me.stamina || 0) / (H.maxStam || st.endu))) + '%'; el.stBar.classList.toggle('winded', !!H.winded && me.alive);
@@ -630,6 +658,7 @@ import './play';
     el.statTxt.textContent = '🛡 ' + Math.round(st.def * 100) + '%  ·  ' + (me.form === 'wolf' ? '🐾 ' + (ph === 'night' ? '+20 %' : '−30 %') : wp ? D.ITEMS[wp.id].icon + ' ' + D.TOOL_LABEL[D.ITEMS[wp.id].tier] : '✊ poings');
     var nm = ph === 'assembly' ? '🏡 Assemblée' : ph === 'day' ? '☀️ Jour ' + G.dayNum : ph === 'council' ? '⚖️ Conseil' : '🌙 Nuit ' + G.dayNum;
     el.phaseTxt.textContent = nm + ' · ' + mmss(G.phaseT);
+    if (UI._tipPh !== ph) { UI._tipPh = ph; el.phaseTxt.setAttribute('data-tip', PHASE_TIP[ph] || ''); }
     var soon = G.phaseT < 15 && ph !== 'council' && ph !== 'assembly'; el.phaseTxt.classList.toggle('soon', soon); if (soon && !lastPhaseSoon && ph === 'day') Sfx.play('vote'); lastPhaseSoon = soon;
     var Z = G.world.zones[G.viewZone];
     el.zoneTxt.textContent = D.BIOMES[Z.biome].icon + ' ' + Z.name + ' · ' + Z.sizeLabel + (Z.brume ? ' · ☠️ BRUME' : '') + ' · ' + G.players.filter(function (p) { return p.alive; }).length + '/' + G.n + ' en vie';
@@ -655,7 +684,7 @@ import './play';
     var fxs = me.alive ? R.effects(G, me) : [], fk = fxs.map(function (f) { return f.id + f.lvl + (f.t < 0 ? '' : Math.ceil(f.t)); }).join(',') + '|' + (H.revertWait || '');
     if (fk !== UI._fxKey) {
       UI._fxKey = fk; var E = LR.Effects;
-      el.fxBar.innerHTML = fxs.map(function (f) { var d = E.DEFS[f.id]; return '<span class="fx ' + (d.good ? 'good' : 'bad') + '" title="' + d.name + ' ' + E.ROMAN[f.lvl] + ' : ' + d.desc + '">' + d.icon + '<b>' + E.ROMAN[f.lvl] + '</b>' + (f.t >= 0 ? '<i>' + Math.ceil(f.t) + 's</i>' : '') + '</span>'; }).join('') +
+      el.fxBar.innerHTML = fxs.map(function (f) { var d = E.DEFS[f.id]; return '<span class="fx ' + (d.good ? 'good' : 'bad') + '" data-tip="' + esc(fxTip(f)) + '">' + d.icon + '<b>' + E.ROMAN[f.lvl] + '</b>' + (f.t >= 0 ? '<i>' + Math.ceil(f.t) + 's</i>' : '') + '</span>'; }).join('') +
         (H.revertWait ? '<span class="fx wait">⏳ ' + (H.revertWait === 'hurt' ? 'retour humain : à l\'abri' : 'retour humain : arrête-toi') + '</span>' : '');
     }
     var prg = H.revert > 0 ? H.revert : H.gather; el.progress.style.display = prg > 0.01 ? 'block' : 'none'; el.progFill.style.width = Math.min(100, prg * 100) + '%';

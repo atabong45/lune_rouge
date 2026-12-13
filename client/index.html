@@ -227,6 +227,10 @@
   #lobby .lerr { color: #ff9a8f; min-height: 18px; font-size: 13px; margin-top: 6px; }
   #netChip { position: fixed; top: 50px; left: 50%; transform: translateX(-50%); z-index: 70; padding: 6px 12px; border-radius: 999px; background: rgba(160,40,40,.92); color: #fff; font-size: 13px; font-weight: 700; display: none; }
   #netChip.on { display: block; }
+  #phaseTxt { pointer-events: auto; }
+  #tipBox { position: fixed; z-index: 90; max-width: min(260px, 80vw); padding: 7px 10px; border-radius: 10px; background: rgba(10,16,28,.94); border: 1px solid var(--line); color: #fff; font-size: 12px; font-weight: 600; line-height: 1.35; white-space: pre-line; box-shadow: 0 6px 18px rgba(0,0,0,.5); pointer-events: none; opacity: 0; transform: translateY(3px); transition: opacity .15s, transform .15s; }
+  #tipBox.on { opacity: 1; transform: none; }
+  [data-tip] { -webkit-touch-callout: none; }
 </style>
 </head>
 <body>
@@ -236,18 +240,18 @@
 <div id="hud" class="hidden">
   <div id="tl">
     <div id="roleChip"></div>
-    <div class="bar" id="hpBar"><i class="lag" id="hpLag"></i><i id="hpFill"></i><span id="hpTxt"></span></div>
-    <div class="bar sm" id="stBar"><i id="stFill"></i></div>
+    <div class="bar" id="hpBar" data-tip="Tes points de vie. À zéro, tu meurs. Mange (🍖) pour en regagner."><i class="lag" id="hpLag"></i><i id="hpFill"></i><span id="hpTxt"></span></div>
+    <div class="bar sm" id="stBar" data-tip="Ton endurance : courir et esquiver la vident, elle remonte quand tu marches."><i id="stFill"></i></div>
     <div id="fxBar"></div>
-    <div id="statTxt"></div>
+    <div id="statTxt" data-tip="🛡 ta défense (part des dégâts absorbée par l'armure), puis ton arme actuelle."></div>
   </div>
   <div id="tc"><div id="phaseTxt"></div><div id="zoneTxt"></div></div>
   <div id="tr">
-    <button class="ib" id="bAcc" title="Tchat (Entrée)">💬</button>
-    <button class="ib" id="bBag" title="Sac (I)">🎒</button>
-    <button class="ib" id="bMap" title="Carte (M)">🗺️</button>
-    <button class="ib" id="bSnd" title="Son">🔊</button>
-    <button class="ib" id="bFull" title="Plein écran">⛶</button>
+    <button class="ib tipme" data-tip-hold id="bAcc" title="Tchat : parler aux autres joueurs (Entrée)">💬</button>
+    <button class="ib tipme" data-tip-hold id="bBag" title="Sac : inventaire, équipement et fabrication (I)">🎒</button>
+    <button class="ib tipme" data-tip-hold id="bMap" title="Carte du monde : zones, routes, ta position (M)">🗺️</button>
+    <button class="ib tipme" data-tip-hold id="bSnd" title="Couper ou remettre le son">🔊</button>
+    <button class="ib tipme" data-tip-hold id="bFull" title="Plein écran">⛶</button>
   </div>
   <div id="feed"></div>
   <div id="warn"></div>
@@ -256,12 +260,12 @@
   <div id="progress"><i id="progFill"></i></div>
   <div id="ctx"></div>
   <div id="btns">
-    <button class="rb hidden" id="bRole">🐺</button>
-    <button class="rb hidden" id="bPow" title="Pouvoir du rôle (G)">✨</button>
-    <button class="rb" id="bEat" title="Manger (R)">🍖<b id="eatN"></b></button>
-    <button class="rb" id="bDodge" title="Esquive (Espace)">💨</button>
-    <button class="rb" id="bAtk" title="Attaque (F)">⚔️</button>
-    <button class="rb" id="bAct" title="Action (E)">✋</button>
+    <button class="rb hidden tipme" data-tip-hover id="bRole" title="Se transformer (loup) ou redevenir humain">🐺</button>
+    <button class="rb tipme hidden" data-tip-hover id="bPow" title="Pouvoir de ton rôle (G)">✨</button>
+    <button class="rb tipme" data-tip-hover id="bEat" title="Manger : rend des PV (R)">🍖<b id="eatN"></b></button>
+    <button class="rb tipme" data-tip-hover id="bDodge" title="Esquive : un bond rapide, coûte de l'endurance (Espace)">💨</button>
+    <button class="rb tipme" data-tip-hover id="bAtk" title="Attaque (F)">⚔️</button>
+    <button class="rb tipme" data-tip-hover id="bAct" title="Action : couper, miner, cueillir, ouvrir… (E)">✋</button>
   </div>
   <div id="specbar"><span id="specName"></span><button class="btn" id="specNext">Suivant ▶</button><button class="btn" id="specFast">⏩ ×3</button></div>
   <div id="stick"><div id="knob"></div></div>
@@ -335,7 +339,7 @@
     <div class="mrow"><label>Rôle</label><div class="seg" id="segRole"><button class="chip on" data-v="random">🎲 Hasard</button><button class="chip" data-v="villageois" title="Villageois">🧑‍🌾</button><button class="chip" data-v="loup" title="Loup-garou">🐺</button><button class="chip" data-v="voyante" title="Voyante">🔮</button><button class="chip" data-v="chasseur" title="Chasseur">🏹</button></div></div>
     <div class="mrow"><label title="Adresse des bots : ce qu'ils remarquent, retiennent et recoupent, et l'entente des loups. Difficile vise une partie équilibrée avec les rôles">Niveau</label><div class="seg" id="segLevel"><button class="chip" data-v="0" title="Bots distraits, qui oublient vite ; loups sans coordination">🙂 Facile</button><button class="chip" data-v="1" title="Bots moins attentifs : les loups gagnent souvent">😐 Normal</button><button class="chip on" data-v="2" title="Bots attentifs qui n'oublient rien : le niveau conseillé">😈 Difficile</button></div></div>
     <div class="mrow"><label title="Petits avantages accordés aux bots pour qu'ils te donnent du fil à retordre">Atouts des bots</label><div class="seg" id="segAdv"><button class="chip on" data-v="A2" title="Les bots savent qui est dans leur zone">📍 Zone</button><button class="chip on" data-v="A3" title="Les loups flairent les villageois des zones voisines">👃 Flair</button><button class="chip on" data-v="A4" title="Les villageois ont parfois une intuition sur ceux qu'ils croisent">💭 Intuition</button><button class="chip on" data-v="A5" title="Les bots vérifient parfois si un alibi annoncé dans le tchat est vrai">🕵️ Alibis</button><button class="chip on" data-v="A6" title="La nuit, les bots entendent les cris des zones voisines">👂 Cris</button></div></div>
-    <div class="mrow" style="margin-top:12px"><button class="btn pri" id="bPlay">▶ Solo</button><button class="btn" id="bMulti">🌐 Multijoueur</button><button class="ib" id="bHelp" title="Comment jouer">📖</button><button class="ib" id="bSndM" title="Son">🔊</button></div>
+    <div class="mrow" style="margin-top:12px"><button class="btn pri" id="bPlay">▶ Solo</button><button class="btn" id="bMulti">🌐 Multijoueur</button><button class="ib tipme" data-tip-hold id="bHelp" title="Comment jouer">📖</button><button class="ib tipme" data-tip-hold id="bSndM" title="Couper ou remettre le son">🔊</button></div>
     <div class="mfoot">Solo contre des bots (hors ligne) · ou crée un salon et partage le lien</div>
   </div>
 </div>
