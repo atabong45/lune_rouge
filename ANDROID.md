@@ -16,7 +16,7 @@ Deux façons d'avoir Lune Rouge comme application Android. Les deux sont prêtes
 Le fichier `.github/workflows/android.yml` construit l'APK à chaque push (le SDK Android est déjà installé sur les machines de GitHub).
 
 1. Sur GitHub : onglet **Actions** → **Android** → la dernière exécution (coche verte) → en bas, **Artifacts** → `lune-rouge-apk-test` (un zip qui contient `lune-rouge-test.apk`).
-2. Pour un lien direct à ouvrir depuis le téléphone : **Actions → Android → Run workflow**, coche « Publier l'APK de test », lance. L'APK apparaît dans **Releases → apk-test**.
+2. Lien direct, à ouvrir depuis le téléphone : chaque push sur `main` met à jour **Releases → apk-test** (https://github.com/atabong45/lune_rouge/releases/tag/apk-test). Depuis une autre branche : **Actions → Android → Run workflow**, coche « Publier l'APK de test ».
 3. Pour figer l'adresse du serveur dans l'APK : remplis le champ « server_url » au lancement manuel (`wss://lune-rouge.onrender.com/ws`), ou crée une fois pour toutes la variable de dépôt `LUNE_ROUGE_SERVER_URL` (Settings → Secrets and variables → Actions → Variables).
 
 ### Installer l'APK sur le téléphone

@@ -1,7 +1,8 @@
 # Construit l'application Android de Lune Rouge sur les machines de GitHub (le SDK Android y est déjà installé).
 # - À chaque push : APK de test (debug) à télécharger dans l'onglet Actions → l'exécution → « Artifacts ».
+# - À chaque push sur main : l'APK de test remplace aussi celui de la pre-release « apk-test » (lien direct, téléphone compris).
 # - Lancement manuel (Actions → Android → Run workflow) : on peut fixer l'adresse du serveur multijoueur,
-#   publier l'APK dans une « pre-release » GitHub (lien direct à ouvrir depuis le téléphone)
+#   publier l'APK de test depuis une autre branche
 #   et construire le paquet signé pour le Play Store (.aab) si les secrets de signature existent (voir ANDROID.md).
 name: Android
 
@@ -30,7 +31,7 @@ jobs:
   android:
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # uniquement pour la pre-release, sur lancement manuel
+      contents: write   # uniquement pour la pre-release « apk-test »
     env:
       VITE_SERVER_URL: ${{ inputs.server_url || vars.LUNE_ROUGE_SERVER_URL }}
       ANDROID_VERSION_CODE: ${{ github.run_number }}
@@ -52,7 +53,7 @@ jobs:
         with: { name: lune-rouge-apk-test, path: lune-rouge-test.apk, retention-days: 30 }
 
       - name: Publier l'APK de test (pre-release « apk-test »)
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish)
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh release delete apk-test --yes --cleanup-tag 2>/dev/null || true
