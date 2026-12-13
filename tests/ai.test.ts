@@ -1,4 +1,4 @@
-// IA des bots, étape 0 (fondations) : hasard par bot, ordonnanceur, façade sans fuite, cerveau observateur.
+// IA des bots, étape 0 (fondations) : hasard par bot, ordonnanceur, façade sans fuite, déterminisme, trace.
 import { describe, expect, it } from 'vitest';
 import { Rules as R } from '../core/index';
 import { Room } from '../core/room';
@@ -82,11 +82,11 @@ describe('IA : façade Senses et Oracle', () => {
   });
 });
 
-describe('IA : le cerveau observe sans rien changer', () => {
-  it('une partie se déroule à l\'identique avec ou sans les cerveaux', () => {
+describe('IA : cerveaux déterministes', () => {
+  it('à graine égale, deux parties avec IA se déroulent à l\'identique', () => {
     for (const seed of [5, 17, 99]) {
       const A = R.newGame({ seed, n: 12, autoplay: true, headless: true }), B = R.newGame({ seed, n: 12, autoplay: true, headless: true });
-      installAI(A); play(A); play(B);
+      installAI(A); installAI(B); play(A); play(B);
       expect(A.over).toEqual(B.over); expect(A.dayNum).toBe(B.dayNum); expect(A.time).toBe(B.time);
       expect(A.players.map((p) => p.alive)).toEqual(B.players.map((p) => p.alive));
       expect(A.rng()).toBe(B.rng());

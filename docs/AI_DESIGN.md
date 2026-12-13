@@ -1,6 +1,6 @@
 # Lune Rouge — Conception de l'IA des bots (v1)
 
-> Statut : **conception validée, implémentation en cours** (v1.1 : triche contrôlée, §4 bis ; v1.2 : réglages des avantages par l'hôte au lancement, §4 bis.5, et étape 0 faite, voir §16). Ce document est la référence pour l'implémentation : chaque étape du plan (§16) renvoie aux sections qui la décrivent.
+> Statut : **conception validée, implémentation en cours** (v1.1 : triche contrôlée, §4 bis ; v1.2 : réglages des avantages par l'hôte au lancement, §4 bis.5, et étape 0 faite ; v1.3 : étape 1 faite, voir §16). Ce document est la référence pour l'implémentation : chaque étape du plan (§16) renvoie aux sections qui la décrivent.
 >
 > Public visé : un développeur TypeScript avec environ un an d'expérience. Toutes les techniques retenues sont classiques en jeu vidéo, documentées, et se codent sans bibliothèque ni expert : pas de LLM, pas d'apprentissage par renforcement, pas de réseau de neurones.
 
@@ -871,7 +871,7 @@ tools/
 | # | Contenu | Résultat visible | Effort |
 |---|---|---|---|
 | **0** | Fondations : `rng.ts`, `scheduler.ts`, `senses.ts` + test anti-triche, suppression des `Math.random` des bots, `trace.ts`, métriques de base dans `sim.ts`. On branche le cerveau **sans changer les décisions** (il observe seulement). | Parties reproductibles, rien ne change pour le joueur. **Fait** (voir « Étape 0 : ce qui a été livré ») | 3–4 j |
-| **1** | Perception, mémoire, croyances (§4–6), module `Oracle` avec A2 à A6 (§4 bis). `botVote`, `hunterAuto`, `voyanteBot` et `pickTarget` lisent les nouvelles croyances (`pickTarget` passe au flair A3). | Votes nettement plus justes, voyante qui inspecte bien, loups qui chassent avec un avantage borné ; interrupteurs A2 à A6 au salon | 5–7 j |
+| **1** | Perception, mémoire, croyances (§4–6), module `Oracle` avec A2 à A6 (§4 bis). `botVote`, `hunterAuto`, `voyanteBot` et `pickTarget` lisent les nouvelles croyances (`pickTarget` passe au flair A3). | Votes nettement plus justes, voyante qui inspecte bien, loups qui chassent avec un avantage borné ; interrupteurs A2 à A6 au salon. **Fait** (voir « Étape 1 : ce qui a été livré ») | 5–7 j |
 | **2** | Social : actes, gabarits, analyseur du tchat, accusations argumentées, alibis demandés et donnés, tours de parole (§12.1–12.5). | Les bots parlent avec des faits réels, répondent aux humains, peuvent être convaincus | 7–10 j |
 | **3** | Décision et exécution : utility + engagement (§7–9), HTN, inventaire réel et recettes, deux exécuteurs et stocks abstraits (§10), regroupement nocturne, combat (§11). Économie simplifiée hors vue (A7) et carte connue (A1). Remplace `upgradeBot`, `botMoveDay`, `dayBrawls`, `villagerNightAI`, `ZoneSim.wander`. | Les bots minent vraiment, rentrent à temps, ne lâchent pas un travail à 80 %, se groupent la nuit ; interrupteurs A1 et A7 au salon | 8–12 j |
 | **4** | Rôles avancés : meute (cible par le flair, alibis croisés, bouc émissaire, sacrifice, contre-déclaration), voyante (révélation), chasseur, votes stratégiques complets (§12.6, §13). | Les loups deviennent de vrais adversaires | 5–8 j |
@@ -888,6 +888,30 @@ Total : **environ 33 à 48 jours de travail** (la triche contrôlée en fait gag
 - `tools/sim.ts` : précision des votes villageois (globale et dès le jour 2), exécutions justes, jour du premier loup exécuté, coût de l'IA par pas ; option `--sans-ia`.
 - ESLint interdit `Math.random` dans `core/ai`. `tests/ai.test.ts` : déterminisme, ordonnanceur, 200 parties sans fuite, partie identique avec ou sans cerveaux, trace, bots visibles reproductibles.
 - Mesures de départ (30 parties par taille) : votes villageois sur des loups 49 % à 8 joueurs, 42 % à 16, 39 % à 30 ; exécutions justes 43 à 47 % ; premier loup exécuté vers le jour 3 dans 60 à 73 % des parties. Victoires inchangées (63 %, 63 %, 13 %). C'est la base à battre à l'étape 1.
+
+### Étape 1 : ce qui a été livré
+
+- `core/rules.ts` envoie des observations (`core/ai/percepts.ts`) aux cerveaux, au même endroit que les anciens soupçons `addSus` (gardés pour les parties sans IA) : loup vu, agression vue, meurtre vu, mort annoncée avec le rôle révélé, départ d'un joueur de sa zone, accusation, défense, déclaration de voyante, aveu, vote, vision, cri de la nuit. Le moteur garde ses règles de visibilité : un bot ne reçoit que ce que ses yeux ou ses oreilles pouvaient capter.
+- `core/ai/memory.ts` : faits datés comptés une seule fois (identifiant par fait), ligne de temps des positions vues (12 entrées par joueur), départs, paroles, votes, rôles révélés, morts de la nuit, cris.
+- `core/ai/beliefs.ts` : log-odds par joueur, normalisation exacte sur les loups restants W (bornes 0,02 et 0,98 hors certitudes), deux passes (ses propres observations, puis ce que disent les autres pondéré par leur crédibilité et par le soupçon qu'on a sur eux), crédibilité des voyantes vérifiée par les rôles révélés, jugement après coup des votes et des paroles (E40 à E44, E51, E52). Recalcul seulement quand la mémoire ou la liste des vivants change.
+- Réglages des LR par rapport à l'annexe A, après simulation : E10 passe de 2,5 à 1,8 et E11 de 2,0 à 1,6 (trop de faux positifs) ; ajout de « E44 : a accusé quelqu'un qui s'est révélé villageois » (LR 1,3) ; une accusation contre soi qu'on sait fausse rend l'orateur suspect (LR 1,3 à 4 selon ce qu'il prétend avoir vu).
+- `core/ai/oracle.ts` : A3 (flair des loups, zone et voisines, flou d'une unité 20 % du temps), A4 (intuition, 2 par jour au plus, LR 1,1 à 1,25, fausse 35 % du temps), A5 (méthode prête et testée, mais rien ne l'appelle avant les alibis de l'étape 2 : son interrupteur n'est pas encore montré), A6 (cri entendu depuis une zone voisine). Le hasard de l'Oracle vient du flux du bot.
+- `core/ai/decide.ts` : vote des villageois par espérance (gain si loup, perte si innocent, effet de groupe, valeur de « personne » qui baisse quand les jours restants fondent ou que l'égalité approche) ; vision de la voyante qui maximise l'information p(1−p) ; tir du chasseur sur le plus probable, jamais sur un innocent certain ; accusation au Conseil quand on est assez sûr, en disant ce qu'on a vu ; proie des loups dans sa zone (seule de préférence), sinon zone flairée, ou menace connue (voyante, accusateur de la meute, témoin de sa transformation) vue récemment à côté ; vote et accusations des loups qui suivent la foule ou détournent les voix ; retour au village d'un villageois isolé qui entend un cri. Tout passe par des crochets (`G.hooks.aiVote`, `aiSeerPick`, `aiHunterPick`, `aiWolfTarget`, `aiAccuse`, `aiNightMove`, `aiCry`) : sans IA, le comportement d'avant reste.
+- Réglages au lancement : clés `advA2`, `advA3`, `advA4`, `advA6` (0/1) dans `cfgSpec`, visibles dans le formulaire des règles du salon en ligne ; rangée « Atouts des bots » dans le menu solo, mémorisée sur l'appareil.
+- `tools/sim.ts` affiche aussi les morts des loups par cause (vote, chasseur, rixe) et les victimes par nuit. `tests/ai-beliefs.test.ts` : normalisation, comptage unique, démasquage, voyante démentie, interrupteurs, A3 à A6, précision des votes, vision et tir.
+- Mesures (100 parties par taille, sans IA → avec IA) :
+
+| Joueurs | Votes villageois sur des loups | Exécutions justes | Village gagne |
+|---|---|---|---|
+| 6 | 61 % → 61 % | 40 % → 37 % | 42 % → 55 % |
+| 8 | 45 % → 85 % | 38 % → 82 % | 60 % → 93 % |
+| 12 | 42 % → 86 % | 39 % → 83 % | 58 % → 95 % |
+| 16 | 40 % → 78 % | 39 % → 72 % | 53 % → 83 % |
+| 24 | 39 % → 82 % | 39 % → 78 % | 21 % → 73 % |
+| 30 | 40 % → 85 % | 41 % → 78 % | 11 % → 55 % |
+
+  Coût de l'IA : 1 à 3,5 µs par pas en médiane, 45 µs au pire.
+- **Équilibre** : le village est maintenant bien plus fort que les loups, parce que les loups n'ont pas encore leurs outils de tromperie (alibis inventés, bouc émissaire, fausse voyante coordonnée : étape 4). Couper les avantages ne rééquilibre pas : l'écart vient de l'information publique bien exploitée (votes, rôles révélés, voyante, témoins). Le rééquilibrage passe par l'étape 4, puis par le réglage fin de l'étape 5 (cible 45–55 % par camp en Normal).
 
 ### Interfaces clés (résumé)
 

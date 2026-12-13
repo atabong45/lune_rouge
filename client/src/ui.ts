@@ -29,17 +29,27 @@ import './play';
     hooks = h || {};
     ['hud', 'hpFill', 'hpTxt', 'stFill', 'statTxt', 'phaseTxt', 'zoneTxt', 'roleChip', 'feed', 'warn', 'banner', 'toasts', 'progress', 'progFill', 'ctx',
       'bAct', 'bAtk', 'bDodge', 'bEat', 'bRole', 'bAcc', 'cTitle', 'cScope', 'cClose', 'cInput', 'cSend', 'cQuick', 'cPack', 'stBar', 'fxBar', 'bBag', 'bMap', 'bFull', 'specbar', 'specName', 'specNext', 'specFast', 'stick', 'knob', 'vig', 'fade',
-      'bag', 'bagClose', 'forgeTag', 'colEq', 'colInv', 'colCraft', 'hpBar', 'hpLag', 'bSnd', 'bSndM', 'bHelp', 'help', 'helpClose', 'segN', 'segRole', 'eatN', 'rotate', 'rotOff', 'map', 'mapc', 'mapHint', 'mapTitle', 'mapClose', 'council', 'cList', 'cLog', 'cTimer', 'cAbst',
+      'bag', 'bagClose', 'forgeTag', 'colEq', 'colInv', 'colCraft', 'hpBar', 'hpLag', 'bSnd', 'bSndM', 'bHelp', 'help', 'helpClose', 'segN', 'segRole', 'segAdv', 'eatN', 'rotate', 'rotOff', 'map', 'mapc', 'mapHint', 'mapTitle', 'mapClose', 'council', 'cList', 'cLog', 'cTimer', 'cAbst',
       'power', 'powerTitle', 'powerHint', 'powerList', 'powerClose', 'menu', 'bPlay', 'inName', 'reveal', 'revealCard', 'end', 'endCard', 'c'
     ].forEach(function (id) { el[id] = $(id); });
     bindInputs();
     function seg(box) { each(box, '.chip', function (c) { c.onclick = function () { each(box, '.chip', function (o) { o.classList.remove('on'); }); c.classList.add('on'); Sfx.init(); Sfx.play('click'); }; }); }
     function segVal(box) { var c = box.querySelector('.chip.on'); return c ? c.getAttribute('data-v') : null; }
     seg(el.segN); seg(el.segRole);
+    // atouts des bots (avantages de core/ai) : interrupteurs indépendants, mémorisés d'une partie à l'autre
+    var advOff = {};
+    try { advOff = JSON.parse(localStorage.getItem('lr_adv_off') || '{}') || {}; } catch (e) { advOff = {}; }
+    each(el.segAdv, '.chip', function (c) {
+      var k = c.getAttribute('data-v');
+      c.classList.toggle('on', !advOff[k]);
+      c.onclick = function () { c.classList.toggle('on'); Sfx.init(); Sfx.play('click'); };
+    });
     el.bPlay.onclick = function () {
       Sfx.init(); Sfx.play('open');
-      var o = { name: (el.inName.value || 'Joueur').trim().slice(0, 14) || 'Joueur', n: +segVal(el.segN) || 8, role: segVal(el.segRole) || 'random' };
-      try { localStorage.setItem('lr_name', o.name); } catch (e) { }
+      var cfg = {}, off = {};
+      each(el.segAdv, '.chip', function (c) { var k = c.getAttribute('data-v'), on = c.classList.contains('on'); cfg['adv' + k] = on ? 1 : 0; if (!on) off[k] = 1; });
+      var o = { name: (el.inName.value || 'Joueur').trim().slice(0, 14) || 'Joueur', n: +segVal(el.segN) || 8, role: segVal(el.segRole) || 'random', cfg: cfg };
+      try { localStorage.setItem('lr_name', o.name); localStorage.setItem('lr_adv_off', JSON.stringify(off)); } catch (e) { }
       if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) { try { var d = document.documentElement; if (d.requestFullscreen && !document.fullscreenElement) d.requestFullscreen().then(function () { try { screen.orientation.lock('landscape').catch(function () { }); } catch (e) { } }).catch(function () { }); } catch (e) { } }
       hooks.start && hooks.start(o);
     };

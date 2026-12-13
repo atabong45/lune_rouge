@@ -1,7 +1,7 @@
 // Simulateur en ligne de commande : des parties entières entre bots, pour juger l'équilibre et la qualité de l'IA.
 // Usage : npm run sim -- [parties=200] [joueurs=6,8,12,16,30] [cle=valeur ...] [--sans-ia]
 //   ex. npm run sim -- 300 8,12 wolfRatio=0.3 foodHeal=1.5
-// Les cerveaux de core/ai sont branchés (à l'étape 0, ils observent sans rien décider) ; --sans-ia les débranche.
+// Les cerveaux de core/ai sont branchés (votes, voyante, chasseur, proies des loups) ; --sans-ia les débranche.
 import { Rules as R } from '../core/index';
 import type { CfgInput, Council, Game } from '../core/types';
 import { installAI } from '../core/ai/index';
@@ -30,25 +30,32 @@ function countCouncil(G: Game, c: Council, st: VoteStats): void {
   if (c.result !== null && c.result >= 0) { st.execs++; if (G.players[c.result].camp === 'loups') st.fairExecs++; }
 }
 
-console.log('parties par taille :', games, '· règles modifiées :', JSON.stringify(cfg), '· IA :', withAI ? 'branchée (observation)' : 'débranchée');
-console.log('joueurs | loups | village gagne | durée (jours) | bloquées | votes sur loups (dès J2) | exécutions justes | 1er loup exécuté | coût IA/pas p50 · p99');
+console.log('parties par taille :', games, '· règles modifiées :', JSON.stringify(cfg), '· IA :', withAI ? 'branchée' : 'débranchée');
+console.log('joueurs | loups | village gagne | durée (jours) | bloquées | votes sur loups (dès J2) | exécutions justes | 1er loup exécuté | loups morts : vote · chasseur · rixe | victimes/nuit | coût IA/pas p50 · p99');
 for (const n of sizes) {
   let village = 0, days = 0, stuck = 0, wolves = 0;
   const st: VoteStats = { villageVotes: 0, onWolves: 0, villageVotesD2: 0, onWolvesD2: 0, execs: 0, fairExecs: 0, firstWolfDay: [], noWolfCaught: 0 };
-  const p50: number[] = [], p99: number[] = [];
+  const p50: number[] = [], p99: number[] = [], wolfDeaths: Record<string, number> = {};
+  let nightKills = 0, nights = 0;
   for (let s = 1; s <= games; s++) {
     const G = R.newGame({ seed: s * 7919 + n, n, autoplay: true, headless: true, cfg: cfg as CfgInput });
     const ai = withAI ? installAI(G) : null;
+    G.collect = true;
     wolves = G.players.filter((p) => p.role === 'loup').length;
     let guard = 0, last: Council | null = null, firstWolf = 0;
     while (!G.over && guard++ < 60000) {
-      R.step(G, 0.25); G.events.length = 0;
+      const ph = G.phase;
+      R.step(G, 0.25);
+      for (const e of G.events) if (e.t === 'death' && G.players[e.id as number].camp === 'loups') { const c = String(e.cause); wolfDeaths[c] = (wolfDeaths[c] || 0) + 1; }
+      if (ph === 'night' && G.phase !== 'night') nights++;
+      G.events.length = 0;
       const c = G.council;
       if (c && c.resolved && c !== last) {
         last = c; countCouncil(G, c, st);
         if (!firstWolf && c.result !== null && c.result >= 0 && G.players[c.result].camp === 'loups') firstWolf = G.dayNum;
       }
     }
+    nightKills += G.stats.kills;
     if (ai) { const k = ai.cost(); p50.push(k.p50); p99.push(k.p99); }
     if (!G.over) { stuck++; continue; }
     if (firstWolf) st.firstWolfDay.push(firstWolf); else st.noWolfCaught++;
@@ -59,7 +66,8 @@ for (const n of sizes) {
   const first = st.firstWolfDay.length ? 'jour ' + avg(st.firstWolfDay).toFixed(1) + ' (' + pct(st.firstWolfDay.length, done) + ')' : 'jamais';
   const cost = p50.length ? ms(avg(p50)) + ' · ' + ms(Math.max(...p99)) : '-';
   console.log(String(n).padStart(7), '|', String(wolves).padStart(5), '|', (done ? pct(village, done) : '-').padStart(13), '|', (done ? (days / done).toFixed(1) : '-').padStart(13), '|', String(stuck).padStart(8),
-    '|', (pct(st.onWolves, st.villageVotes) + ' (' + pct(st.onWolvesD2, st.villageVotesD2) + ')').padStart(23), '|', pct(st.fairExecs, st.execs).padStart(17), '|', first.padStart(16), '|', cost);
+    '|', (pct(st.onWolves, st.villageVotes) + ' (' + pct(st.onWolvesD2, st.villageVotesD2) + ')').padStart(23), '|', pct(st.fairExecs, st.execs).padStart(17), '|', first.padStart(16),
+    '|', ((wolfDeaths.vote || 0) + ' · ' + (wolfDeaths.hunter || 0) + ' · ' + ((wolfDeaths.murder || 0) + (wolfDeaths.other || 0))).padStart(36), '|', (nights ? (nightKills / nights).toFixed(2) : '-').padStart(13), '|', cost);
   if (stuck) process.exitCode = 1;
 }
 console.log('(coût IA mesuré par pas de simulation de 0,25 s, soit 5 pas du serveur ; p99 = le pire des p99 des parties)');

@@ -4,6 +4,46 @@
     "maxDeliberationsPerStep": 40,
     "slowStepMs": 2
   },
-  "trace": { "perBot": 32 },
-  "advantages": { "A1": true, "A2": true, "A3": true, "A4": true, "A5": true, "A6": true, "A7": true }
+  "trace": {
+    "perBot": 32
+  },
+  "advantages": {
+    "A1": true,
+    "A2": true,
+    "A3": true,
+    "A4": true,
+    "A5": true,
+    "A6": true,
+    "A7": true
+  },
+  "scent": {
+    "range": 1,
+    "blur": 0.2
+  },
+  "hunch": {
+    "perDay": 2,
+    "chance": 0.15,
+    "wrong": 0.35,
+    "lrMin": 1.1,
+    "lrMax": 1.25
+  },
+  "claimCheck": {
+    "chance": 0.5,
+    "window": 5
+  },
+  "vote": {
+    "loss": 0.9,
+    "noise": 0.08,
+    "bandwagon": 0.25,
+    "waitBase": 0.1,
+    "waitLate": 0.45
+  },
+  "accuse": {
+    "minP": 0.55,
+    "minRatio": 1.8
+  },
+  "cry": {
+    "react": 0.7,
+    "memory": 20
+  }
 }

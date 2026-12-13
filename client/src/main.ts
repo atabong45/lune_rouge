@@ -75,7 +75,7 @@ import { initPwa, keepAwake } from './pwa';
   function startSolo(opts) {
     lastOpts = opts; online = false;
     if (lobby) lobby.close(true);
-    host = new LocalHost({ n: opts.n, role: opts.role === 'random' ? undefined : opts.role, humans: [{ name: opts.name }] }, function (m) { onHostMsg(m, host); });
+    host = new LocalHost({ n: opts.n, role: opts.role === 'random' ? undefined : opts.role, humans: [{ name: opts.name }], cfg: opts.cfg }, function (m) { onHostMsg(m, host); });
   }
   function toMenu() {
     if (host && host.close && !online) host.close();

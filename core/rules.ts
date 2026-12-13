@@ -136,6 +136,14 @@ import './world';
   function zoneName(G, id) { return G.world.zones[id].name; }
   function nameOf(G, id) { return G.players[id].name; }
   function addSus(p, id, v) { if (p.camp === 'loups') return; p.sus[id] = (p.sus[id] || 0) + v; }
+  // observations transmises aux cerveaux des bots (core/ai) ; sans IA installée, rien ne se passe
+  function perceive(G, id, pc) { if (G.hooks.aiPercept) G.hooks.aiPercept(id, pc); }
+  function perceiveAll(G, list, pc, exceptId) {
+    if (!G.hooks.aiPercept) return;
+    for (var i = 0; i < list.length; i++) { var q = list[i]; if (q.alive && !q.human && q.id !== exceptId) G.hooks.aiPercept(q.id, pc); }
+  }
+  function zoneBots(G, zid) { return G.players.filter(function (p) { return p.alive && !p.human && p.zone === zid && p.transit <= 0; }); }
+  function deathPc(G, d, night, day) { var v = G.players[d.id]; return { kind: 'death', subj: v.id, zone: d.zone, camp: v.camp, role: v.role, night: night, day: day }; }
 
   // ---------- Pas de simulation ----------
   R.step = function (G, dt) {
@@ -197,7 +205,7 @@ import './world';
           if (G.isViewed(w.zone) && Math.hypot(o.x - w.x, o.z - w.z) > (G.phase === 'night' ? 14 : 30)) continue;
           o.sawWolf[w.id] = true;
           if (o.human) { if (G.phase !== 'night') { G.tell(o.id, '🐺 Tu reconnais ' + w.name + ' (' + D.LOOK_NAMES[w.color] + ') sous sa forme de loup !', 'alert'); ev(G, { t: 'witness', id: w.id, to: o.id }); } }
-          else addSus(o, w.id, 7);
+          else { addSus(o, w.id, 7); perceive(G, o.id, { kind: 'wolfSeen', subj: w.id }); }
         }
       }
     }
@@ -236,6 +244,7 @@ import './world';
 
   function startTransit(G, p, dest, dur) {
     if (G.hooks.leave) G.hooks.leave(p);
+    if (G.hooks.aiPercept && dest !== p.zone && p.transit <= 0) perceiveAll(G, zoneBots(G, p.zone), { kind: 'left', subj: p.id, from: p.zone, to: dest }, p.id);
     p.transit = dur; p.dest = dest;
     // un combat en cours est interrompu
     G.fights = G.fights.filter(function (f) { return f.wolf !== p.id && f.target !== p.id; });
@@ -359,11 +368,13 @@ import './world';
         b.claimed = true; G.claims[b.id] = true;
         G.say(b.id, '🔮 Je suis la Voyante ! J\'ai vu que ' + wolf.name + ' est un loup-garou !', 'claim');
         al.forEach(function (v) { if (!v.human && v.camp !== 'loups' && v.id !== b.id && G.rng() < 0.7) addSus(v, wolf.id, 8); });
+        perceiveAll(G, al, { kind: 'seerClaim', speaker: b.id, target: wolf.id, camp: 'loups' }, b.id);
         al.forEach(function (w) {
           if (w.camp === 'loups' && !w.human && G.rng() < 0.6) {
             G.speechQ.push({ t: G.rng.range(3, 10), id: w.id, fn: function () {
               G.say(w.id, 'Ne l\'écoutez pas, ' + b.name + ' ment ! C\'est elle la louve !', 'chat');
               al.forEach(function (v) { if (!v.human && v.camp !== 'loups' && G.rng() < 0.3) addSus(v, b.id, 3); });
+              perceiveAll(G, al, { kind: 'accuse', speaker: w.id, target: b.id, basis: 'saw' }, w.id);
             } });
           }
         });
@@ -373,17 +384,23 @@ import './world';
     if (b.camp === 'loups') {
       var vill = others.filter(function (p) { return p.camp !== 'loups'; });
       if (vill.length && G.rng() < (glob ? 0.55 : 0.25) && G.dayNum > 1) {
-        t = G.rng.pick(vill);
+        var wa = G.hooks.aiAccuse ? G.hooks.aiAccuse(b.id) : undefined;     // l'IA détourne les soupçons (core/ai)
+        t = wa && G.players[wa.target] && G.players[wa.target].alive ? G.players[wa.target] : G.rng.pick(vill);
         G.say(b.id, 'Je trouve ' + t.name + ' suspect(e)... ce ' + D.HAT_NAMES[t.hat] + ' me dit quelque chose.', 'chat');
         al.forEach(function (v) { if (!v.human && v.camp !== 'loups' && G.rng() < 0.35) addSus(v, t.id, 1.5); });
+        perceiveAll(G, al, { kind: 'accuse', speaker: b.id, target: t.id, basis: 'vague' }, b.id);
       } else G.say(b.id, G.rng.pick(AMBIENT), 'chat');
       return;
     }
-    var top = null, topV = 0;
-    others.forEach(function (p) { var v = b.sus[p.id] || 0; if (v > topV) { topV = v; top = p; } });
-    if (top && topV >= 4) {
-      G.say(b.id, b.sawWolf[top.id] ? 'J\'ai vu ' + top.name + ' sous sa forme de loup, j\'en suis sûr(e) !' : b.sawAtk[top.id] ? 'J\'ai vu ' + top.name + ' attaquer quelqu\'un !' : 'Je suis presque sûr(e) que ' + top.name + ' est un loup.', 'chat');
+    var top = null, topV = 0, basis = '';
+    var hk = G.hooks.aiAccuse ? G.hooks.aiAccuse(b.id) : undefined;     // l'IA choisit qui accuser d'après ses croyances
+    if (hk !== undefined) { if (hk) { top = G.players[hk.target]; basis = hk.basis; topV = 9; } }
+    else others.forEach(function (p) { var v = b.sus[p.id] || 0; if (v > topV) { topV = v; top = p; } });
+    if (top && top.alive && topV >= 4) {
+      if (!basis) basis = b.sawWolf[top.id] ? 'saw' : b.sawAtk[top.id] ? 'attack' : 'vague';
+      G.say(b.id, basis === 'saw' ? 'J\'ai vu ' + top.name + ' sous sa forme de loup, j\'en suis sûr(e) !' : basis === 'attack' ? 'J\'ai vu ' + top.name + ' attaquer quelqu\'un !' : 'Je suis presque sûr(e) que ' + top.name + ' est un loup.', 'chat');
       al.forEach(function (v) { if (!v.human && v.camp !== 'loups' && v.id !== b.id && G.rng() < 0.5) addSus(v, top.id, b.sawWolf[top.id] ? 2.6 : 1.8); });
+      perceiveAll(G, al, { kind: 'accuse', speaker: b.id, target: top.id, basis: basis }, b.id);
     } else G.say(b.id, G.rng.pick(AMBIENT), 'chat');
   }
 
@@ -396,6 +413,7 @@ import './world';
     G.council = { votes: votes, sched: sched, resolved: false, result: null, endT: 0 };
     G.say(-1, G.dayNum === 1 ? '⚖️ Premier Conseil : parlez, puis votez. Vous pouvez choisir « Personne ».' : '⚖️ Le Conseil du village est réuni. Votez pour désigner un suspect, ou « Personne ».', 'sys');
     if (G.dayDeaths.length) G.say(-1, '💀 Aujourd\'hui : ' + G.dayDeaths.map(function (d) { return nameOf(G, d.id) + ' (' + roleTxt(G.players[d.id]) + ') est mort à ' + zoneName(G, d.zone); }).join(' ; ') + '.', 'sys');
+    G.dayDeaths.forEach(function (d) { perceiveAll(G, G.players, deathPc(G, d, false, G.dayNum)); });
     G.dayDeaths = [];
     alive(G).filter(function (p) { return !p.human; }).forEach(function (p) {
       if (G.rng() < 0.6) G.speechQ.push({ t: G.rng.range(2, 24), id: p.id, fn: function () { if (p.alive) botSpeak(G, p); } });
@@ -403,6 +421,7 @@ import './world';
     ev(G, { t: 'phase', phase: 'council' });
   }
   function botVote(G, b) {
+    if (G.hooks.aiVote) { var hv = G.hooks.aiVote(b.id); if (hv !== undefined) return hv; }     // vote raisonné (core/ai)
     var cands = alive(G).filter(function (p) { return p.id !== b.id; }), pub = {}, k;
     for (k in G.council.votes) { var tv = G.council.votes[k]; if (tv >= 0) pub[tv] = (pub[tv] || 0) + 1; }
     var ws = [], total = 0, strong = 0;
@@ -431,6 +450,7 @@ import './world';
     if (G.council.votes[voterId] !== undefined) return;
     G.council.votes[voterId] = targetId;
     G.say(voterId, targetId >= 0 ? '🗳️ vote contre ' + nameOf(G, targetId) : '🗳️ vote « personne »', 'vote');
+    if (targetId >= 0) perceiveAll(G, G.players, { kind: 'vote', voter: voterId, target: targetId, day: G.dayNum }, voterId);
     ev(G, { t: 'vote', from: voterId, target: targetId });
   }
   R.humanVote = function (G, targetId, voter) {
@@ -470,6 +490,7 @@ import './world';
       var v = G.players[best];
       G.say(-1, '⚖️ Le village condamne ' + v.name + ' (' + bv + ' voix). C\'était un ' + (v.camp === 'loups' ? '🐺 LOUP-GAROU' : roleTxt(v)) + '.', 'sys');
       G.stats.executed++;
+      perceiveAll(G, G.players, deathPc(G, { id: v.id, zone: v.zone }, false, G.dayNum), v.id);
       kill(G, v, null, 'vote');
     } else {
       c.result = -1;
@@ -509,9 +530,10 @@ import './world';
   function voyanteBot(G, b) {
     var cand = alive(G).filter(function (p) { return p.id !== b.id && !b.knows[p.id]; });
     if (!cand.length) return;
-    cand.sort(function (a, c) { return (c.sus[0] || 0) - (a.sus[0] || 0); });
-    var t = G.rng.pick(cand);
+    var hp = G.hooks.aiSeerPick ? G.hooks.aiSeerPick(b.id) : undefined;     // l'IA choisit la vision la plus utile
+    var t = hp !== undefined && G.players[hp] && cand.indexOf(G.players[hp]) >= 0 ? G.players[hp] : G.rng.pick(cand);
     b.knows[t.id] = t.camp === 'loups' ? 'loup' : 'village';
+    perceive(G, b.id, { kind: 'vision', subj: t.id, camp: t.camp === 'loups' ? 'loups' : 'village' });
   }
   R.inspect = function (G, targetId, seer) {
     var h = seer || G.human;
@@ -519,6 +541,7 @@ import './world';
     var t = G.players[targetId]; if (!t || !t.alive || t.id === h.id) return null;
     h.inspected = true; if (h === G.human) G.inspected = true;
     h.knows[t.id] = t.camp === 'loups' ? 'loup' : 'village';
+    perceive(G, h.id, { kind: 'vision', subj: t.id, camp: t.camp === 'loups' ? 'loups' : 'village' });
     G.tell(h.id, '🔮 Ta vision : ' + t.name + ' est ' + (t.camp === 'loups' ? 'un 🐺 LOUP-GAROU' : 'un 🏡 villageois') + '.', 'vision');
     return h.knows[t.id];
   };
@@ -556,7 +579,7 @@ import './world';
         o.sawWolf[w.id] = true;
         G.tell(o.id, '🐺 ' + w.name + ' (' + D.LOOK_NAMES[w.color] + ', ' + D.HAT_NAMES[w.hat] + ') vient de se transformer en loup !', 'alert');
         ev(G, { t: 'witness', id: w.id, to: o.id });
-      } else if (G.rng() < R.WITNESS_P) { addSus(o, w.id, 6); o.sawWolf[w.id] = true; }
+      } else if (G.rng() < R.WITNESS_P) { addSus(o, w.id, 6); o.sawWolf[w.id] = true; perceive(G, o.id, { kind: 'wolfSeen', subj: w.id }); }
     });
     ev(G, { t: 'transform', id: w.id, zone: w.zone });
     return true;
@@ -574,6 +597,11 @@ import './world';
     G.players.forEach(function (p) { if (p.alive && !p.human && p.form !== 'wolf' && p.hurtT <= 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.01 * dt); });
   }
   function villagerNightAI(G, b, dt) {
+    var mv = G.hooks.aiNightMove ? G.hooks.aiNightMove(b.id) : undefined;     // réaction à un cri de mort entendu (core/ai, avantage A6)
+    if (mv !== undefined && mv >= 0 && mv !== b.zone) {
+      var nh0 = LR.nextHop(G.world, b.zone, mv, true);
+      if (nh0 >= 0 && nh0 !== b.zone) { startTransit(G, b, nh0, G.rng.range(6, 12)); b.ai.hideT = G.rng.range(20, 45); return; }
+    }
     b.ai.hideT -= dt;
     if (b.ai.hideT > 0) return;
     b.ai.hideT = G.rng.range(20, 45);
@@ -596,11 +624,14 @@ import './world';
     }
     ai.retarget -= dt;
     var t = G.players[ai.target];
-    if (!t || !t.alive || t.camp === 'loups' || ai.retarget <= 0) {
-      ai.target = pickTarget(G, b); ai.retarget = G.rng.range(9, 18); t = G.players[ai.target];
+    if ((t && (!t.alive || t.camp === 'loups')) || ai.retarget <= 0 || (!t && !(ai.huntZone >= 0))) {
+      var hz = G.hooks.aiWolfTarget ? G.hooks.aiWolfTarget(b.id) : undefined;     // l'IA choisit sa proie (zone, flair A3)
+      if (hz !== undefined) { ai.target = hz.id; ai.huntZone = hz.zone; ai.retarget = hz.id >= 0 ? G.rng.range(9, 18) : G.rng.range(2, 4); }
+      else { ai.target = pickTarget(G, b); ai.huntZone = -1; ai.retarget = G.rng.range(9, 18); }
+      t = G.players[ai.target];
       ai.stalk = 0;
-      if (!t) return;
     }
+    if (!t) { if (ai.huntZone >= 0 && ai.huntZone !== b.zone) hopToward(G, b, dt, ai.huntZone); return; }
     if (b.form === 'wolf' && b.hp < 0.3 * mh && !hasFightAsWolf(G, b)) {
       // se replie pour se soigner
       b.form = 'human'; ai.rest = G.rng.range(12, 20);
@@ -616,13 +647,15 @@ import './world';
         else if (ai.stalk > 9 && wit > 0) { ai.retarget = 0; }
       }
       if (b.form === 'wolf' && !hasFightAsWolf(G, b)) G.fights.push({ wolf: b.id, target: t.id, manual: false, inRange: false });
-    } else {
-      ai.hopT -= dt;
-      if (ai.hopT <= 0) {
-        var nh = LR.nextHop(G.world, b.zone, t.zone, true);
-        if (nh >= 0 && nh !== b.zone) { startTransit(G, b, nh, G.rng.range(5, 10)); ai.stalk = 0; }
-        ai.hopT = 1;
-      }
+    } else hopToward(G, b, dt, t.zone);
+  }
+  function hopToward(G, b, dt, zone) {
+    var ai = b.ai;
+    ai.hopT -= dt;
+    if (ai.hopT <= 0) {
+      var nh = LR.nextHop(G.world, b.zone, zone, true);
+      if (nh >= 0 && nh !== b.zone) { startTransit(G, b, nh, G.rng.range(5, 10)); ai.stalk = 0; }
+      ai.hopT = 1;
     }
   }
 
@@ -674,7 +707,7 @@ import './world';
     att.atkMark = G.time;
     // celui qui riposte ou vient défendre une victime n'est pas un agresseur
     var justified = vic.form === 'wolf' || G.fights.some(function (f) { return f.wolf === vic.id && (f.manual || f.any) && G.players[f.target].form !== 'wolf' && !f.noDef; }), first = true;
-    if (!vic.human && vic.camp !== 'loups' && !justified) { vic.sawAtk[att.id] = true; addSus(vic, att.id, att.form === 'wolf' ? R.VICTIM_SUS : 4); }
+    if (!vic.human && vic.camp !== 'loups' && !justified) { vic.sawAtk[att.id] = true; addSus(vic, att.id, att.form === 'wolf' ? R.VICTIM_SUS : 4); perceive(G, vic.id, { kind: 'attack', att: att.id, vic: vic.id, unprovoked: true, wolf: att.form === 'wolf' }); }
     nonWolvesInZone(G, vic.zone, vic.id).forEach(function (o) {
       if (o.id === att.id || o.human) return;
       if (G.isViewed(vic.zone) && Math.hypot(o.x - vic.x, o.z - vic.z) > 24) return;
@@ -683,6 +716,7 @@ import './world';
       if (!G.isViewed(vic.zone)) { var wk = att.id + ':' + G.dayNum + G.phase; o.witRoll = o.witRoll || {}; if (o.witRoll[wk] === undefined) o.witRoll[wk] = G.rng() < R.WITNESS_P * 0.6; if (!o.witRoll[wk]) return; }
       if (!o.sawAtk[att.id]) {
         o.sawAtk[att.id] = true; addSus(o, att.id, att.form === 'wolf' ? 6 : 4);
+        perceive(G, o.id, { kind: 'attack', att: att.id, vic: vic.id, unprovoked: true, wolf: att.form === 'wolf' });
         if (first && att.form !== 'wolf') { first = false; G.say(o.id, '😱 ' + att.name + ' attaque ' + vic.name + ' !', 'chat'); }
       }
     });
@@ -712,11 +746,16 @@ import './world';
     victim.alive = false; victim.hp = 0; victim.form = 'human';
     G.fights = G.fights.filter(function (f) { return f.wolf !== victim.id && f.target !== victim.id; });
     G.players.forEach(function (p) { if (p.assist === victim.id) p.assist = -1; });
-    if (cause === 'night') { G.nightDeaths.push({ id: victim.id, zone: victim.zone }); G.stats.kills++; G.nightKills = (G.nightKills || 0) + 1; }
+    if (cause === 'night') { G.nightDeaths.push({ id: victim.id, zone: victim.zone }); G.stats.kills++; G.nightKills = (G.nightKills || 0) + 1; if (G.hooks.aiCry) G.hooks.aiCry(victim.zone); }
     else if (cause === 'murder' || cause === 'other') {
       G.dayDeaths.push({ id: victim.id, zone: victim.zone }); if (cause === 'murder') G.stats.kills++;
       G.say(-1, '💀 ' + victim.name + ' vient de mourir ici' + (killer && cause === 'murder' ? ', tué par ' + killer.name : '') + '. C\'était un ' + roleTxt(victim) + '.', 'sys', victim.zone);
       if (killer && cause === 'murder') nonWolvesInZone(G, victim.zone, victim.id).forEach(function (o) { if (!o.human && o.id !== killer.id && !o.sawWolf[victim.id] && victim.camp !== 'loups') addSus(o, killer.id, 5); });
+      if (G.hooks.aiPercept) {
+        var zb = zoneBots(G, victim.zone);
+        if (killer && cause === 'murder') perceiveAll(G, zb, { kind: 'murder', killer: killer.id, vic: victim.id }, killer.id);
+        perceiveAll(G, zb, deathPc(G, { id: victim.id, zone: victim.zone }, false, G.dayNum));
+      }
     }
     roleHook(G, victim, 'death', killer, cause);
     ev(G, { t: 'death', id: victim.id, cause: cause, zone: victim.zone, x: victim.x, z: victim.z, by: killer ? killer.id : -1 });
@@ -733,7 +772,9 @@ import './world';
     var h = G.players[G.hunter.id], al = alive(G).filter(function (p) { return p.id !== h.id; });
     if (!al.length) { G.hunter = null; return; }
     var pick;
+    var hh = !h.human && G.hooks.aiHunterPick ? G.hooks.aiHunterPick(h.id) : undefined;     // tir raisonné (core/ai)
     if (h.human) pick = G.rng.pick(al);
+    else if (hh !== undefined && G.players[hh] && G.players[hh].alive && hh !== h.id) pick = G.players[hh];
     else {
       var bestV = -1;
       al.forEach(function (p) { var v = (h.sus[p.id] || 0) + (h.knows[p.id] === 'loup' ? 20 : 0) + G.rng() * R.HUNTER_NOISE - (h.knows[p.id] === 'village' ? 50 : 0); if (v > bestV) { bestV = v; pick = p; } });
@@ -746,6 +787,7 @@ import './world';
     G.hunter = null;
     if (!t || !t.alive) return;
     G.say(-1, '🏹 ' + h.name + ' tire un dernier trait et emporte ' + t.name + ' (' + (t.camp === 'loups' ? '🐺 loup-garou' : '🏡 villageois') + ').', 'sys');
+    perceiveAll(G, G.players, deathPc(G, { id: t.id, zone: t.zone }, G.phase === 'night', G.dayNum), t.id);
     kill(G, t, h, 'hunter');
   };
 
@@ -779,6 +821,7 @@ import './world';
     if (died.length) {
       G.say(-1, '💀 Cette nuit : ' + died.map(function (d) { return nameOf(G, d.id) + ' (' + roleTxt(G.players[d.id]) + ', ' + zoneName(G, d.zone) + ')'; }).join(', ') + (died.length > 1 ? ' n\'ont pas survécu.' : ' n\'a pas survécu.'), 'sys');
     } else G.say(-1, '🌅 Personne n\'est mort cette nuit.', 'sys');
+    died.forEach(function (d) { perceiveAll(G, G.players, deathPc(G, d, true, G.dayNum - 1)); });
     // la Brume avance
     if (G.brumeNext.length) {
       G.brumeNext.forEach(function (zid) { G.world.zones[zid].brume = true; });
@@ -813,12 +856,14 @@ import './world';
     var vill = L.filter(function (p) { return p.camp !== 'loups'; }), any = rng.pick(L);
     h.accT = h.accT || {};
     if (t && RX_DEF.test(n)) {
+      perceiveAll(G, L, { kind: 'vouch', speaker: h.id, target: t.id });
       vill.forEach(function (v) { if (v.id !== t.id && !v.sawWolf[t.id] && rng() < 0.45) v.sus[t.id] = Math.max(0, (v.sus[t.id] || 0) - 1.2); });
       if (L.indexOf(t) >= 0) reply(t, rng.pick(['Merci ' + h.name + ' !', 'Enfin quelqu\'un de sensé.', 'Je te revaudrai ça, ' + h.name + '.']));
       else if (rng() < 0.5) reply(any, rng.pick(['Si tu le dis...', 'On verra bien cette nuit.']));
     } else if (t && RX_ACC.test(n)) {
       if (G.time - (h.accT[t.id] || -99) > 8) {
         h.accT[t.id] = G.time;
+        perceiveAll(G, L, G.claims[h.id] ? { kind: 'seerClaim', speaker: h.id, target: t.id, camp: 'loups' } : { kind: 'accuse', speaker: h.id, target: t.id, basis: 'vague' });
         var wgt = G.claims[h.id] ? 2.4 : 1.2;
         vill.forEach(function (v) { if (v.id !== t.id && v.knows[t.id] !== 'village' && rng() < 0.45) addSus(v, t.id, wgt); });
         if (t.camp === 'loups') { h.marked = true; vill.forEach(function (v) { if (rng() < 0.15) addSus(v, h.id, 0.6); }); }
@@ -831,12 +876,16 @@ import './world';
       if (ag.length) reply(rng.pick(ag), rng.pick(['Je me méfiais aussi de ' + t.name + '.', 'Pareil, ' + t.name + ' ne m\'inspire pas confiance.']), rng.range(2.5, 5));
       else if (rng() < 0.4 && vill.length) reply(rng.pick(vill), rng.pick(['Tu as des preuves ?', 'Qu\'est-ce que tu as vu exactement ?', 'Hmm... à surveiller.']), rng.range(2.5, 5));
     } else if ((m = /je suis (la |le |un |une )?(voyante|chasseur|villageois|innocent|loup|louve)/.exec(n))) {
-      if (m[2] === 'loup' || m[2] === 'louve') { vill.forEach(function (v) { addSus(v, h.id, 5); }); reply(any, rng.pick(['Quoi ?!', 'Il vient d\'avouer là, non ?'])); }
+      if (m[2] === 'loup' || m[2] === 'louve') { perceiveAll(G, L, { kind: 'confess', speaker: h.id }); vill.forEach(function (v) { addSus(v, h.id, 5); }); reply(any, rng.pick(['Quoi ?!', 'Il vient d\'avouer là, non ?'])); }
       else {
         var real = L.filter(function (p) { return p.role === 'voyante'; })[0];
         if (m[2] === 'voyante') {
           G.claims[h.id] = true;
-          if (real && h.role !== 'voyante') { real.claimed = true; G.claims[real.id] = true; reply(real, 'Menteur ! C\'est moi la Voyante !'); vill.forEach(function (v) { if (rng() < 0.5) addSus(v, h.id, 3); }); }
+          perceiveAll(G, L, { kind: 'seerClaim', speaker: h.id, target: -1, camp: '' });
+          if (real && h.role !== 'voyante') {
+            real.claimed = true; G.claims[real.id] = true; reply(real, 'Menteur ! C\'est moi la Voyante !');
+            perceiveAll(G, L, { kind: 'seerClaim', speaker: real.id, target: -1, camp: '' }, real.id);
+            perceiveAll(G, L, { kind: 'accuse', speaker: real.id, target: h.id, basis: 'saw' }, real.id); vill.forEach(function (v) { if (rng() < 0.5) addSus(v, h.id, 3); }); }
           else { vill.forEach(function (v) { if (rng() < 0.5) v.sus[h.id] = Math.max(0, (v.sus[h.id] || 0) - 1.5); }); reply(any, rng.pick(['On te croit, ' + h.name + '... pour l\'instant.', 'Alors dis-nous qui est le loup !'])); }
         } else { vill.forEach(function (v) { if (rng() < 0.3) v.sus[h.id] = Math.max(0, (v.sus[h.id] || 0) - 0.5); }); if (rng() < 0.6) reply(any, rng.pick(['C\'est ce que dirait un loup.', 'Moi aussi, figure-toi.', 'Noté.'])); }
       }
