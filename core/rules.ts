@@ -75,7 +75,14 @@ import './world';
     var rng = LR.rng(seed ^ 0x9e3779b9);
     var roles = D.roleList(n, rng, cfg);
     if (opts.role && opts.role !== 'random') {
-      var ix = roles.indexOf(opts.role);
+      var ix = roles.indexOf(opts.role), want = D.ROLES[opts.role];
+      // rôle demandé absent de la composition : il remplace un rôle de son camp (de préférence un rôle simple)
+      if (ix < 0 && want) {
+        var plain = want.camp === 'loups' ? 'loup' : 'villageois';
+        ix = roles.indexOf(plain);
+        if (ix < 0) ix = roles.findIndex(function (r) { return D.ROLES[r] && D.ROLES[r].camp === want.camp; });
+        if (ix >= 0) roles[ix] = opts.role;
+      }
       if (ix > 0) { var tmp = roles[0]; roles[0] = roles[ix]; roles[ix] = tmp; }
     }
     var colorIdx = []; for (var c = 0; c < D.LOOK_COLORS.length; c++) colorIdx.push(c);

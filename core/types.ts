@@ -51,7 +51,7 @@ export interface LogEntry { id: number; t: number; from: number; text: string; k
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface GameEvent { t: string; zone?: number; to?: number; id?: number; [k: string]: any }
 export interface Fight { wolf: number; target: number; manual: boolean; any?: boolean; inRange: boolean; noDef?: boolean; ttl?: number; idle?: number }
-export interface Council { votes: Record<number, number>; resolved: boolean; result: number | null; counts?: Record<number, number>; none?: number; endT: number }
+export interface Council { votes: Record<number, number>; resolved: boolean; result: number | null; counts?: Record<number, number>; none?: number; endT: number; /** voix d'office (Crieur) */ bonus?: Record<number, number> | null }
 export interface Game {
   seed: number; cfg: Cfg; world: World; players: Player[]; human: Player; n: number; time: number;
   phase: Phase; phaseT: number; dayNum: number; fights: Fight[]; council: Council | null;

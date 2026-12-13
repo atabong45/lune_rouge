@@ -11,6 +11,34 @@ import './play';
   var el = {};
   var packMode = false, bagTab = 'inv', bagSel = null, craftCat = 'all', lastTap = 0, hpPrev = -1, lastPhaseSoon = false, mapKind = 'view', mapHit = [], powerKind = '', lastLogId = 0, councilLogFrom = 0, endTimer = 0;
   var feedItems = [], bannerT = 0, hudAcc = 0, mapAcc = 0, lastCouncilKey = '';
+  // textes du panneau de pouvoir, par rôle
+  var POWER_HINT = {
+    voyante: 'Un joueur rencontré aujourd\'hui (5 s à moins de 50 m). La vision peut rester trouble, ou plus rarement te tromper.',
+    guerisseuse: 'Un joueur à moins de 10 m : Résistance II et Régénération I pendant 60 s. Une fois par jour, pas deux jours de suite la même personne.',
+    crieur: 'Un joueur que tu as déjà rencontré : il commencera le Conseil avec 2 voix contre lui. Une fois par jour, avant le Conseil.',
+    loup_devin: 'Une seule fois dans la partie : un joueur rencontré aujourd\'hui. 70 % de chances d\'apprendre son rôle exact.'
+  };
+  var POWER_EMPTY = { voyante: 'tu n\'as rencontré personne aujourd\'hui.', guerisseuse: 'approche-toi à moins de 10 m de quelqu\'un.', crieur: 'tu n\'as encore rencontré personne.', loup_devin: 'tu n\'as rencontré personne aujourd\'hui.' };
+  // astuce de la carte de rôle
+  var ROLE_TIP = {
+    loup: 'fabrique vite une épée : transformé, tu frappes plus fort la nuit (Force II). À l\'aube, fuis et redeviens humain.',
+    voyante: 'reste au moins 5 s près des joueurs que tu veux sonder : la nuit, utilise 🔮 sur l\'un d\'eux.',
+    chasseur: 'équipe-toi bien : si tu meurs, tu choisis ta dernière cible.',
+    guerisseuse: 'garde 🌿 pour un joueur en danger : ton soin disparaît si tu meurs.',
+    sentinelle: 'la nuit, tu es prévenue quand un loup transformé entre dans ta zone ; à l\'aube, tu sais combien sont passés.',
+    doyen: 'la première attaque mortelle de nuit ne te tue pas : profite de l\'immunité pour fuir. Mais si le village t\'exécute, il sera maudit.',
+    crieur: 'le jour, avant le Conseil, désigne avec 📯 un joueur que tu as déjà rencontré.',
+    simplet: 'si le village te condamne, tu survis une fois, mais tu ne voteras plus.',
+    herboriste: 'près d\'un feu, ouvre le sac (onglet Fabrication, 🧪 Potions) : 2 potions par jour au plus.',
+    mineur: 'tu mines 30 % plus vite et trouves plus de butin dans les coffres.',
+    apprentie: 'si la Voyante meurt, tu prends sa place.',
+    loup_alpha: 'reste près de ta meute la nuit : elle frappe plus fort à moins de 50 m de toi.',
+    loup_masque: 'la Voyante te voit comme un villageois.',
+    loup_hurleur: 'une fois par nuit, 🌕 hurle pour ralentir et affaiblir les villageois alentour.',
+    louve_furtive: 'transformée, on ne te reconnaît que de tout près (6 m).',
+    loup_devin: 'une fois dans la partie, sonde 🔍 un joueur rencontré le jour même pour apprendre son rôle.',
+    loup_traqueur: 'la nuit, tu sais toujours où se trouve la proie de la meute (écris son nom dans le canal de la meute).'
+  };
 
   function gem(a, b, c, d, shape) {
     var p = shape === 'bar' ? ['5,9 19,9 22,18 2,18', '5,9 19,9 17,6 7,6', '19,9 22,18 17,6', '5,9 2,18 7,6'] : shape === 'nug' ? ['4,10 11,3 19,6 21,14 14,21 6,19', '4,10 11,3 12,11', '11,3 19,6 12,11', '21,14 14,21 12,11 19,6'] :
@@ -29,12 +57,15 @@ import './play';
     hooks = h || {};
     ['hud', 'hpFill', 'hpTxt', 'stFill', 'statTxt', 'phaseTxt', 'zoneTxt', 'roleChip', 'feed', 'warn', 'banner', 'toasts', 'progress', 'progFill', 'ctx',
       'bAct', 'bAtk', 'bDodge', 'bEat', 'bRole', 'bAcc', 'cTitle', 'cScope', 'cClose', 'cInput', 'cSend', 'cQuick', 'cPack', 'stBar', 'fxBar', 'bBag', 'bMap', 'bFull', 'specbar', 'specName', 'specNext', 'specFast', 'stick', 'knob', 'vig', 'fade',
-      'bag', 'bagClose', 'forgeTag', 'colEq', 'colInv', 'colCraft', 'hpBar', 'hpLag', 'bSnd', 'bSndM', 'bHelp', 'help', 'helpClose', 'segN', 'segRole', 'segAdv', 'segLevel', 'eatN', 'rotate', 'rotOff', 'map', 'mapc', 'mapHint', 'mapTitle', 'mapClose', 'council', 'cList', 'cLog', 'cTimer', 'cAbst',
+      'bag', 'bagClose', 'forgeTag', 'colEq', 'colInv', 'colCraft', 'hpBar', 'hpLag', 'bSnd', 'bSndM', 'bHelp', 'help', 'helpClose', 'segN', 'segRole', 'bPow', 'segAdv', 'segLevel', 'eatN', 'rotate', 'rotOff', 'map', 'mapc', 'mapHint', 'mapTitle', 'mapClose', 'council', 'cList', 'cLog', 'cTimer', 'cAbst',
       'power', 'powerTitle', 'powerHint', 'powerList', 'powerClose', 'menu', 'bPlay', 'inName', 'reveal', 'revealCard', 'end', 'endCard', 'c'
     ].forEach(function (id) { el[id] = $(id); });
     bindInputs();
     function seg(box) { each(box, '.chip', function (c) { c.onclick = function () { each(box, '.chip', function (o) { o.classList.remove('on'); }); c.classList.add('on'); Sfx.init(); Sfx.play('click'); }; }); }
     function segVal(box) { var c = box.querySelector('.chip.on'); return c ? c.getAttribute('data-v') : null; }
+    // choix du rôle en solo : tous les rôles du catalogue (core/config/roles.json)
+    el.segRole.innerHTML = '<button class="chip on" data-v="random">🎲 Hasard</button>' + Object.keys(D.ROLES).map(function (id) { var r = D.ROLES[id]; return '<button class="chip" data-v="' + id + '" title="' + esc(r.name) + '">' + r.icon + '</button>'; }).join('');
+    el.segRole.style.flexWrap = 'wrap';
     seg(el.segN); seg(el.segRole);
     // atouts des bots (avantages de core/ai) : interrupteurs indépendants, mémorisés d'une partie à l'autre
     var advOff = {};
@@ -97,17 +128,17 @@ import './play';
     show(el.hud, false); UI.mode = 'reveal'; hpPrev = -1; craftCat = 'all';
     el.menu.classList.remove('on'); el.end.classList.remove('on');
     var role = D.ROLES[me.role], allies = '';
-    if (me.role === 'loup') {
+    if (me.camp === 'loups') {
       var w = G.players.filter(function (p) { return me.knows[p.id] === 'loup' && p.id !== me.id; });
       allies = w.length ? '<p>Ta meute : ' + w.map(function (p) { return '<span class="tag w">' + esc(p.name) + '</span>'; }).join('') + '</p>' : '<p>Tu es le seul loup-garou. Sois prudent.</p>';
     }
     el.revealCard.innerHTML = '<div class="big">' + role.icon + '</div><h2>' + role.name + '</h2><span class="tag ' + (role.camp === 'loups' ? 'w' : 'v') + '">' + (role.camp === 'loups' ? 'Camp des loups-garous' : 'Camp du village') + '</span>' +
       '<p style="font-size:14px;line-height:1.5">' + role.desc + '</p>' + allies +
       '<div class="tip"><b>Jour 1 (7 min) :</b> assemblée au village, puis exploration, puis premier Conseil. Un village de ' + G.n + ' joueurs, un monde de ' + G.world.zones.length + ' zones.<br>' +
-      (me.role === 'loup' ? '<b>Astuce :</b> fabrique vite une épée : transformé, tu frappes avec sa force (+20 % la nuit). À l\'aube, fuis et redeviens humain.' : me.role === 'voyante' ? '<b>Astuce :</b> chaque nuit, utilise 🔮 pour connaître le camp d\'un joueur, puis révèle-le au Conseil.' : me.role === 'chasseur' ? '<b>Astuce :</b> équipe-toi bien : si tu meurs, tu choisis qui t\'accompagne.' : '<b>Astuce :</b> reste en groupe, parle dans le tchat (💬) et surveille qui s\'éloigne.') + '</div>' +
+      '<b>Astuce :</b> ' + (ROLE_TIP[me.role] || 'reste en groupe, parle dans le tchat (💬) et surveille qui s\'éloigne.') + (me.camp === 'loups' && me.role !== 'loup' ? ' Tu te transformes la nuit comme tout loup (🐺).' : '') + '</div>' +
       '<button class="btn pri" id="bGo" style="width:100%;padding:12px;font-size:16px">Entrer dans le village</button>';
     el.reveal.classList.add('on');
-    Sfx.play(me.role === 'loup' ? 'growl' : 'vision');
+    Sfx.play(me.camp === 'loups' ? 'growl' : 'vision');
     $('bGo').onclick = function () { Sfx.play('day'); el.reveal.classList.remove('on'); UI.mode = 'play'; show(el.hud, true); UI.banner('🏡 Assemblée du village', 'Faites connaissance : le tchat est ouvert à tous'); setTimeout(function () { if (G && UI.mode === 'play' && G.phase === 'assembly') UI.openChat(); }, 1400); };
     updateHud(0, true);
   };
@@ -163,6 +194,7 @@ import './play';
     hold('bDodge', function () { P.dodge(); });
     hold('bEat', function () { P.eat(); });
     hold('bRole', roleAction);
+    hold('bPow', powerAction);
 
     window.addEventListener('keydown', function (e) {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
@@ -176,7 +208,7 @@ import './play';
       if (k === 'm') { UI.mode === 'map' && mapKind === 'view' ? closePanels() : (UI.mode === 'play' && UI.openMap('view')); return; }
       if (UI.mode !== 'play') return;
       if (k === 'e') P.action(); else if (k === 'f') P.attack(); else if (k === ' ') { P.dodge(); e.preventDefault(); }
-      else if (k === 'r') P.eat(); else if (k === 't' || k === 'v') roleAction();
+      else if (k === 'r') P.eat(); else if (k === 't' || k === 'v') roleAction(); else if (k === 'g') powerAction();
       if (k.indexOf('arrow') === 0) e.preventDefault();
     });
     window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
@@ -184,8 +216,14 @@ import './play';
   }
   function roleAction() {
     if (!G || !me || !me.alive || UI.mode !== 'play') return;
-    if (me.role === 'loup' && (G.phase === 'night' || me.form === 'wolf')) P.transform();
-    else if (me.role === 'voyante' && G.phase === 'night' && !G.inspected) openPower('vision');
+    if (me.camp === 'loups' && (G.phase === 'night' || me.form === 'wolf')) P.transform();
+    else powerAction();
+  }
+  // pouvoir du rôle (core/powers.ts) : liste des cibles possibles, ou effet immédiat (hurlement)
+  function powerAction() {
+    if (!G || !me || !me.alive || UI.mode !== 'play' || !G.pw || !G.pw.can) return;
+    if (!G.pw.tg) { P.power(-1); Sfx.play('growl'); return; }
+    openPower('role');
   }
   function pollMove() {
     var mx = 0, mz = 0;
@@ -243,6 +281,7 @@ import './play';
   function durBar(g) { var r = g.dur / g.max; return '<div class="dur"><i style="width:' + Math.round(100 * r) + '%;background:' + (r < 0.25 ? '#ff5a4a' : r < 0.6 ? '#f6c453' : '#63d683') + '"></i></div>'; }
   function costHtml(cost) { var h = ''; for (var k in cost) { var have = Inv.count(me, k); h += '<span class="' + (have >= cost[k] ? 'y' : 'n') + '">' + ico(k) + ' ' + Math.min(have, 99) + '/' + cost[k] + '</span>'; } return h; }
   function recipeVisible(r) {
+    if (r.role) return r.role === me.role;     // potions : réservées à l'Herboriste
     if (r.place || r.fire) return true;
     var it = D.ITEMS[r.out];
     if (it.tier <= 0) return true;
@@ -287,6 +326,7 @@ import './play';
       } else {
         h += '<b>' + ico(g.id) + ' ' + esc(it2.name) + ' ×' + (g.n || 1) + '</b><small>' + esc(it2.desc || '') + '</small>';
         if (it2.kind === 'food') acts += '<button class="btn pri" data-a="eat">Manger</button>';
+        else if (it2.kind === 'potion') acts += '<button class="btn pri" data-a="eat">🧪 Boire</button>';
         acts += '<button class="btn" data-a="dropres">🗑️ Jeter 1</button>';
       }
       h += '<div class="acts">' + acts + '</div>';
@@ -294,7 +334,7 @@ import './play';
     h += '</div>';
     el.colInv.innerHTML = h;
     // --- fabrication
-    var cats = [['all', 'Tout'], ['ok', '✅ Faisable'], ['outils', '🛠️ Outils'], ['armure', '🛡️ Armure'], ['divers', '✨ Divers']];
+    var cats = [['all', 'Tout'], ['ok', '✅ Faisable'], ['outils', '🛠️ Outils'], ['armure', '🛡️ Armure'], ['divers', '✨ Divers']].concat(me.role === 'herboriste' ? [['potions', '🧪 Potions']] : []);
     h = '<div class="sect">Fabrication</div><div class="chips">' + cats.map(function (c) { return '<button class="chip' + (craftCat === c[0] ? ' on' : '') + '" data-c="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div><div class="scroll" id="craftScroll">';
     var shown = 0, list = [];
     D.RECIPES.forEach(function (r) {
@@ -428,21 +468,24 @@ import './play';
     el.cScope.innerHTML = packMode ? '🐺 <b>Canal de la meute</b> — seuls les loups te lisent' : glob ? '🌍 <b>Tchat global</b> — tout le village t\'entend' : '📍 <b>Tchat de zone</b> — seuls les joueurs présents à ' + esc(Z.name) + ' t\'entendent';
     show(el.cClose, !voting); show(el.cAbst, voting);
     var counts = {}, k, maxV = 0, mine = c ? c.votes[me.id] : undefined, html = '';
-    if (voting) { for (k in c.votes) { var t = c.votes[k]; if (t >= 0) counts[t] = (counts[t] || 0) + 1; } for (k in counts) maxV = Math.max(maxV, counts[k]); }
+    var mute = !!(c && c.nv && c.nv.indexOf(me.id) >= 0);     // le Simplet épargné ne vote plus
+    if (voting) { for (k in c.votes) { var t = c.votes[k]; if (t >= 0) counts[t] = (counts[t] || 0) + 1; } if (c.bonus) for (k in c.bonus) counts[k] = (counts[k] || 0) + c.bonus[k]; for (k in counts) maxV = Math.max(maxV, counts[k]); }
     G.players.forEach(function (p) {
       if (!p.alive) return;
       var kn = me.knows && me.knows[p.id], seen = me.sawWolf && me.sawWolf[p.id];
       var info = p.id === me.id ? 'Toi' : (kn === 'loup' && me.camp === 'loups') ? '🐺 ta meute' : (kn === 'loup' || seen) ? '🐺 loup (vu)' : kn === 'village' ? '🏡 innocent (vu)' : '';
       var here = glob || p.id === me.id || (p.zone === me.zone && p.transit <= 0);
-      var can = voting && p.id !== me.id && me.alive && mine === undefined && !c.resolved;
+      var can = voting && p.id !== me.id && me.alive && mine === undefined && !c.resolved && !mute;
       html += '<div class="pl' + (voting && counts[p.id] && counts[p.id] === maxV ? ' top' : '') + (here ? '' : ' far') + '"><span class="sw" style="background:' + hex(D.LOOK_COLORS[p.color]) + '"></span><div class="nm">' + esc(p.name) + '<small>' + D.LOOK_NAMES[p.color] + ' · ' + D.HAT_NAMES[p.hat] + (info ? ' · ' + info : '') + (here ? '' : ' · hors de portée') + '</small></div>' +
         (voting ? '<span class="vc">' + (counts[p.id] || '') + '</span>' : '') +
         (p.id !== me.id && me.alive ? '<button class="btn" data-acc="' + p.id + '" title="Accuser" style="padding:5px 8px">📣</button><button class="btn" data-vch="' + p.id + '" title="Se porter garant" style="padding:5px 8px">🤝</button>' : '') +
         (can ? '<button class="btn pri" data-vote="' + p.id + '" style="padding:5px 10px">Voter</button>' : (voting && mine === p.id ? '<span style="color:var(--gold)">✔</span>' : '')) + '</div>';
     });
+    if (voting && c.bonus) for (k in c.bonus) if (G.players[k]) html = '<div style="font-size:12.5px;margin-bottom:6px">📯 Le Crieur a désigné <b>' + esc(G.players[k].name) + '</b> : ' + c.bonus[k] + ' voix d\'office.</div>' + html;
+    if (voting && mute) html = '<div style="font-size:12.5px;margin-bottom:6px">🤪 Tu as été épargné : tu ne votes plus.</div>' + html;
     if (voting && mine !== undefined) html = '<div style="font-size:12.5px;margin-bottom:6px;color:var(--gold);font-weight:800">Ton vote : ' + (mine >= 0 ? esc(G.players[mine].name) : 'personne') + '</div>' + html;
     el.cList.innerHTML = html;
-    el.cAbst.disabled = !me.alive || mine !== undefined || (c && c.resolved);
+    el.cAbst.disabled = !me.alive || mine !== undefined || (c && c.resolved) || mute;
     each(el.cList, '[data-vote]', function (b) { b.onclick = function () { P.send({ t: 'vote', id: +b.getAttribute('data-vote') }); }; });
     each(el.cList, '[data-acc]', function (b) { b.onclick = function () { sayAbout('J\'accuse ', +b.getAttribute('data-acc'), ' !'); }; });
     each(el.cList, '[data-vch]', function (b) { b.onclick = function () { sayAbout('Je me porte garant de ', +b.getAttribute('data-vch'), '.'); }; });
@@ -482,24 +525,25 @@ import './play';
   // ---------- Pouvoirs : voyante / chasseur / accusation ----------
   function openPower(kind) {
     if (!G || !me) return;
-    if (kind === 'vision' && (UI.mode !== 'play' || G.inspected || !me.alive)) return;
+    if (kind === 'role' && (UI.mode !== 'play' || !G.pw || !G.pw.can || !me.alive)) return;
     closeAllPanels(); UI.mode = 'power'; powerKind = kind;
-    el.powerTitle.textContent = kind === 'vision' ? '🔮 Vision de la voyante' : kind === 'hunter' ? '🏹 Dernier tir du chasseur' : '📣 Accuser un joueur';
-    el.powerHint.textContent = kind === 'vision' ? 'Choisis un joueur : tu découvriras son camp (une fois par nuit).' : kind === 'hunter' ? 'Tu es mort. Choisis qui t\'accompagne dans la tombe !' : 'Les autres villageois risquent de te suivre… ou de te soupçonner.';
+    el.powerTitle.textContent = kind === 'role' ? G.pw.i + ' ' + G.pw.n : kind === 'hunter' ? '🏹 Dernier tir du chasseur' : '📣 Accuser un joueur';
+    el.powerHint.textContent = kind === 'role' ? (POWER_HINT[me.role] || '') : kind === 'hunter' ? 'Tu es mort. Choisis ta cible : 60 % de chances de la tuer, 30 % de la blesser gravement, 10 % de la rater.' : 'Les autres villageois risquent de te suivre… ou de te soupçonner.';
     renderPower(); el.power.classList.add('on'); Sfx.play('open');
   }
   function renderPower() {
     var h = '';
     G.players.forEach(function (p) {
       if (!p.alive || p.id === me.id) return;
+      if (powerKind === 'role' && (!G.pw || !G.pw.tg || G.pw.tg.indexOf(p.id) < 0)) return;     // seulement les cibles permises (rencontrées, assez proches…)
       var kn = me.knows && me.knows[p.id], info = kn === 'loup' ? ' · 🐺 loup' : kn === 'village' ? ' · 🏡 innocent' : '';
       h += '<div class="pl"><span class="sw" style="background:' + hex(D.LOOK_COLORS[p.color]) + '"></span><div class="nm">' + esc(p.name) + '<small>' + D.LOOK_NAMES[p.color] + ' · ' + D.HAT_NAMES[p.hat] + info + '</small></div><button class="btn pri" data-p="' + p.id + '">Choisir</button></div>';
     });
-    el.powerList.innerHTML = h || '<div style="opacity:.7">Personne.</div>';
+    el.powerList.innerHTML = h || '<div style="opacity:.7">' + (powerKind === 'role' ? 'Personne pour l\'instant : ' + (POWER_EMPTY[me.role] || 'aucune cible possible.') : 'Personne.') + '</div>';
     Array.prototype.forEach.call(el.powerList.querySelectorAll('[data-p]'), function (b) {
       b.onclick = function () {
         var id = +b.getAttribute('data-p');
-        if (powerKind === 'vision') P.send({ t: 'inspect', id: id });
+        if (powerKind === 'role') { P.power(id); Sfx.play('vision'); }
         else if (powerKind === 'hunter') { Sfx.play('shot'); P.send({ t: 'shoot', id: id }); }
         else sayAbout('J\'accuse ', id, ' !');
         closeAllPanels(); UI.mode = 'play';
@@ -514,7 +558,7 @@ import './play';
     else {
       if (UI.mode === 'council') { el.council.classList.remove('on'); UI.mode = 'play'; }
       if (ph === 'night') Sfx.play('night'); else Sfx.play('day');
-      if (ph === 'night') UI.banner('🌙 La nuit tombe', me && me.role === 'loup' ? 'Appuie sur 🐺 pour te transformer' : 'Reste groupé… ou cache-toi');
+      if (ph === 'night') UI.banner('🌙 La nuit tombe', me && me.camp === 'loups' ? 'Appuie sur 🐺 pour te transformer' : 'Reste groupé… ou cache-toi');
       else if (G.dayNum === 1) UI.banner('☀️ Les portes sont ouvertes', 'Équipe-toi avant la première nuit');
       else UI.banner('☀️ Jour ' + G.dayNum, me && me.form === 'wolf' ? 'Tu es affaibli : fuis et redeviens humain (🧑)' : 'Le soleil se lève');
     }
@@ -617,9 +661,11 @@ import './play';
     var prg = H.revert > 0 ? H.revert : H.gather; el.progress.style.display = prg > 0.01 ? 'block' : 'none'; el.progFill.style.width = Math.min(100, prg * 100) + '%';
     // boutons de rôle
     var rb = false;
-    if (me.alive && me.role === 'loup' && (ph === 'night' || me.form === 'wolf')) { rb = true; el.bRole.textContent = me.form === 'wolf' ? '🧑' : '🐺'; }
-    else if (me.alive && ph === 'night' && me.role === 'voyante' && !G.inspected) { rb = true; el.bRole.textContent = '🔮'; }
+    if (me.alive && me.camp === 'loups' && (ph === 'night' || me.form === 'wolf')) { rb = true; el.bRole.textContent = me.form === 'wolf' ? '🧑' : '🐺'; }
     show(el.bRole, rb);
+    var pw = me.alive && G.pw && G.pw.can;
+    if (pw && el.bPow.textContent !== G.pw.i) el.bPow.textContent = G.pw.i;
+    show(el.bPow, !!pw);
     el.bAtk.textContent = me.form === 'wolf' ? '🐾' : '⚔️';
     el.bAct.style.opacity = me.form === 'wolf' ? 0.35 : 1;
     show(el.bAcc, true);

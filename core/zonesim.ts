@@ -368,7 +368,7 @@ export class ZoneSim {
     else if (kind === 'ore') {
       if (o.depleted) return 'Filon épuisé.';
       const pk = Inv.bestTool(me, 'pioche'); if (!pk || D.ITEMS[pk.id].tier < D.ORE[o.ore].minTool) return 'Pioche en ' + D.TOOL_LABEL[D.ORE[o.ore].minTool] + ' requise.';
-      dur = D.ORE[o.ore].hard / D.TOOL_SPEED[D.ITEMS[pk.id].tier]; reach = 2.5 + 0.4 * o.s;
+      dur = D.ORE[o.ore].hard / D.TOOL_SPEED[D.ITEMS[pk.id].tier] / (me.role === 'mineur' ? D.ROLES.mineur.params.oreSpeed : 1); reach = 2.5 + 0.4 * o.s;
     } else if (kind === 'bush') { if (!o.alive) return 'Rien à cueillir.'; dur = D.BUSH.time; reach = 2.3; }
     else if (kind === 'pickup') { if (!o.alive) return 'Déjà ramassé.'; dur = D.PICK.time; reach = 2.2; }
     else if (kind === 'chest') { if (o.open) return 'Coffre vide.'; dur = 0.7; reach = 2.5; }
@@ -435,6 +435,8 @@ export class ZoneSim {
     if (v.weapon >= 0) { const sw = D.newGear('epee_' + v.weapon); sw.dur = Math.ceil(sw.max * 0.5); t.gear.push(sw); }
     const ore = ['cuivre', 'fer', 'diamant', 'netherite'][Math.max(0, Math.min(3, Math.floor(R.gearScore(v)) - 1))];
     t.items[ore] = 1 + Math.floor(Math.random() * 3);
+    // les potions de l'Herboriste se retrouvent dans la tombe
+    for (const g of (v.inv || []) as any[]) if (g && D.ITEMS[g.id] && D.ITEMS[g.id].kind === 'potion') t.items[g.id] = (t.items[g.id] || 0) + (g.n || 1);
     this.C.tombs.push(t);
     this.host.emit(this.zone.id, { k: 'tomb', tb: { id: t.id, x: t.x, z: t.z, from: t.from, until: t.until } });
   }

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Une partie = une Room. Elle fait autorité : moteur de règles + simulation des zones occupées + validation des intentions.
 // Chaque joueur humain a sa propre file de messages (sa « vue ») : rien de caché n'y entre jamais.
-import { D, Effects, Inv, Rules as R, makeCfg } from './index';
+import { D, Effects, Inv, Pow, Rules as R, makeCfg } from './index';
 import type { CfgInput, Game, GameEvent, Player } from './types';
 import { ZoneSim } from './zonesim';
 import { installAI } from './ai/index';
@@ -140,7 +140,10 @@ export class Room {
       case 'gcancel': c.gather = null; break;
       case 'craft': {
         const rec = D.recipeById(m.id); if (!rec || !sim || me.form === 'wolf') break;
+        if (rec.role && rec.role !== me.role) { this.toast(c, 'Seule l\'Herboriste connaît cette recette.', 'warn', 'error'); break; }
+        if (rec.role === 'herboriste' && !Pow.canBrew(G, me)) { this.toast(c, 'Tu as déjà préparé ' + D.ROLES.herboriste.params.perDay + ' potions aujourd\'hui.', 'warn', 'error'); break; }
         const res = Inv.craft(me, rec, sim.stationNear(me));
+        if (res.ok && rec.role === 'herboriste') Pow.brewed(G, me);
         if (!res.ok) { this.toast(c, res.msg, 'warn', 'error'); break; }
         if (res.place) { Inv.pay(me, res.cost); sim.place(me, res.place, c.yaw); this.toast(c, res.place === 'forge' ? 'Forge installée.' : 'Feu de camp allumé.', 'loot', 'craft'); }
         else this.toast(c, res.msg, 'loot', rec.fire ? 'cook' : rec.forge ? 'anvil' : 'craft');
@@ -153,6 +156,7 @@ export class Room {
         else if (m.a === 'repair') { if (g.max !== undefined) { const r = Inv.repair(me, g, st); this.toast(c, r.msg, r.ok ? 'loot' : 'warn', r.ok ? 'anvil' : 'error'); } }
         else if (m.a === 'upgrade') { if (g.max !== undefined) { const r = Inv.upgrade(me, g, st); this.toast(c, r.msg, r.ok ? 'loot' : 'warn', r.ok ? 'anvil' : 'error'); } }
         else if (m.a === 'drop') { if (g.max !== undefined) Inv.drop(me, g); else Inv.remove(me, g.id, 1); this.pushEv(c, { k: 'sfx', s: 'close' }); }
+        else if (m.a === 'eat' && D.ITEMS[g.id].kind === 'potion') { if (Inv.remove(me, g.id, 1)) { Pow.drink(G, me, D.ITEMS[g.id]); this.toast(c, 'Tu bois : ' + D.ITEMS[g.id].name.toLowerCase(), 'loot', 'eat'); } }
         else if (m.a === 'eat') this.eat(c, me, g.id);
         R.refresh(me, G);
         break;
@@ -166,7 +170,14 @@ export class Room {
       case 'pack': if (me.camp === 'loups' && G.phase === 'night') R.packSay(G, m.text, me); break;
       case 'inspect': {
         const r = R.inspect(G, m.id, me);
-        if (r) this.toast(c, '🔮 ' + G.players[m.id].name + ' est ' + (r === 'loup' ? 'un LOUP-GAROU 🐺' : 'un villageois 🏡'), r === 'loup' ? 'alert' : 'loot', 'vision');
+        if (r === 'loup' || r === 'village') this.toast(c, '🔮 ' + G.players[m.id].name + ' est ' + (r === 'loup' ? 'un LOUP-GAROU 🐺' : 'du village 🏡'), r === 'loup' ? 'alert' : 'loot', 'vision');
+        else if (r === 'trouble') this.toast(c, '🔮 Ta vision reste trouble cette nuit.', 'warn', 'vision');
+        break;
+      }
+      case 'power': {
+        if (me.role === 'voyante') { this.intent(c.pid, { t: 'inspect', id: m.id }); break; }
+        const err = Pow.use(G, me, m.id);
+        if (err) this.toast(c, err, 'warn', 'error'); else this.pushEv(c, { k: 'sfx', s: 'vision' });
         break;
       }
     }
@@ -181,7 +192,7 @@ export class Room {
   }
   private transform(c: Client, me: Player): void {
     const G = this.G;
-    if (me.role !== 'loup' || c.arrive > 0) return;
+    if (me.camp !== 'loups' || c.arrive > 0) return;
     if (me.form === 'wolf') {
       if (c.revertT > 0) return;
       if (c.revertWant) { c.revertWant = false; this.toast(c, 'Retour en humain annulé.'); return; }
@@ -342,8 +353,8 @@ export class Room {
       // un mort vu de ses yeux est connu tout de suite
       const kk = JSON.stringify([me.knows, me.sawWolf, dead]);
       if (kk !== c.knowKey) { c.knowKey = kk; c.out.push({ t: 'know', knows: me.knows, saw: me.sawWolf, dead }); }
-      const co = G.council, ck = co ? JSON.stringify([co.votes, co.resolved, co.result]) : '';
-      if (ck !== c.councilKey) { c.councilKey = ck; c.out.push({ t: 'council', c: co ? { votes: co.votes, resolved: co.resolved, result: co.result, counts: co.counts, none: co.none } : null }); }
+      const co = G.council, ck = co ? JSON.stringify([co.votes, co.resolved, co.result, co.bonus]) : '';
+      if (ck !== c.councilKey) { c.councilKey = ck; c.out.push({ t: 'council', c: co ? { votes: co.votes, resolved: co.resolved, result: co.result, counts: co.counts, none: co.none, bonus: co.bonus, nv: G.players.filter((q) => q.noVote).map((q) => q.id) } : null }); }
     }
     c.snapT -= dt;
     if (c.snapT <= 0) {
@@ -357,7 +368,9 @@ export class Room {
         pl.push(ZoneSim.row(q, q.x, q.z, o.yaw, fl));
       }
       const self: SelfState = { hp: r2(me.hp), mhp: r2(me.maxHp), ht: r2(Math.max(0, me.hurtT)), rg: me.regenT && me.regenT > 0 ? 1 : 0, fm: me.form === 'wolf' ? 1 : 0, fx: Effects.serialize(me, G.phase),
-        al: me.alive ? 1 : 0, ar: r2(Math.max(0, c.arrive)), rv: c.revertT > 0 ? r2(1 - c.revertT / 3) : 0, rw: c.revertWant ? (me.hurtT > 1 ? 'hurt' : 'move') : '', insp: me.inspected ? 1 : 0, z: me.zone, vz, safe: me.safeT > 0 || G.phase === 'council' ? 1 : 0 };
+        al: me.alive ? 1 : 0, ar: r2(Math.max(0, c.arrive)), rv: c.revertT > 0 ? r2(1 - c.revertT / 3) : 0, rw: c.revertWant ? (me.hurtT > 1 ? 'hurt' : 'move') : '', insp: me.inspected ? 1 : 0, z: me.zone, vz, safe: me.safeT > 0 || G.phase === 'council' ? 1 : 0,
+        ro: me.role, pw: Pow.info(G, me) };
+      if (me.track && G.phase === 'night') self.tq = [me.track.id, me.track.zone];
       const snap: ServerMsg = { t: 's', ph: G.phase, pt: r2(G.phaseT), d: G.dayNum, tm: r2(G.time), me: self, pl, an: s ? s.animalRows() : [], hu: G.hunter ? G.hunter.id : -1 };
       if (G.brumeNext && G.brumeNext.length) snap.bn = G.brumeNext;
       c.out.push(snap);

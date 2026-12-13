@@ -1,6 +1,6 @@
 # Lune Rouge — conception des rôles (catalogue et rééquilibrage)
 
-Version 2.0 du 13 décembre 2026, après les retours de Stéphane sur la v1.0. Document de conception : **aucun code n'est modifié tant que ce plan n'est pas validé** (« go »).
+Version 3.0 du 13 décembre 2026 : **implémentée sur `main`**. La v2.0 (retours de Stéphane sur la v1.0) a été validée avec quelques changements, listés au §0 bis. Les chiffres vivent dans `core/config/roles.json` et `core/config/effects.json` ; le code des pouvoirs est dans `core/powers.ts`.
 
 Objectif : des rôles dans les deux camps, intéressants à jouer mais jamais surpuissants, construits surtout sur les effets, avec des chiffres réglables dans les JSON. L'équilibrage final se fera entre humains ; les bots ont un comportement minimal et sûr pour chaque rôle.
 
@@ -17,6 +17,20 @@ Objectif : des rôles dans les deux camps, intéressants à jouer mais jamais su
 7. Retirés pour l'instant : **Forgeron, Éclaireuse, Père des loups**.
 8. Nouvelle mécanique commune : la **rencontre** (§2.3), qui conditionne la Voyante, le Loup Devin et le Crieur.
 
+## 0 bis. Ce qui est implémenté (v3)
+
+1. **Régénération = 5 % des PV max par seconde et par niveau** (choix de Stéphane). C'est fort : la Régénération I de la Guérisseuse (60 s) rend environ 3 fois les PV max, une Tisane (30 s) 1,5 fois. Réglage : `regeneration.step` dans `effects.json` (0,05).
+2. **Doyen** : au lieu de Résistance X, un effet dédié **Immunité** (`immunite`, ✳️) qui annule tous les dégâts pendant 5 s. Au même instant, **Régénération IV et Vitesse II pendant 8 s** (Vitesse II est mon choix par défaut, réglable avec `speedLvl` dans `roles.json`). Régénération IV pendant 8 s rend à peu près tous ses PV.
+3. **Voyante 50 / 40 / 10, Loup Devin 70 / 30 sans nouvel essai, Chasseur 60 / 30 / 10** : les chiffres de Stéphane, pas mes propositions du §7.1.
+4. Des quatre rôles proposés au §7.2, seule l'**Apprentie voyante** 🕯️ est ajoutée.
+5. **Rencontre** : 5 s cumulées à moins de 50 m dans la zone regardée, ou simplement la même zone ailleurs. Le temps passé au Conseil ne compte pas (tout le monde y est réuni).
+6. **Simplet** : épargné une seule fois.
+7. **Proie de la meute** : désignée en écrivant son nom dans le canal meute (pas de bouton dédié pour l'instant).
+8. **Potions** : elles se boivent et se retrouvent dans les tombes, mais ne se donnent pas (le jeu n'a pas d'action « donner »). L'Herboriste bot ne fabrique pas de vraies potions : il se soigne directement (Régénération I, 30 s, 2 fois par jour au plus).
+9. **Nouveaux réglages au salon** : composition auto ou libre (chaque rôle coché ou non), et révélation du rôle à la mort (rien, le camp, ou le rôle).
+10. **Interface** : un bouton ✨ (touche G) pour le pouvoir de son rôle, un bouton « 🧪 Boire » pour les potions, une catégorie « Potions » dans l'artisanat de l'Herboriste.
+11. **Simulation** (60 parties par taille, bots seuls) : aucune partie bloquée de 6 à 24 joueurs. Avec un tiers de loups et les nouveaux rôles, les loups gagnent bien plus souvent (village 65 % à 6 joueurs, 10 à 15 % entre 8 et 24). L'équilibrage reste à faire entre humains ; le premier levier est `wolfRatio`.
+
 ---
 
 ## 1. Effets
@@ -31,13 +45,14 @@ Objectif : des rôles dans les deux camps, intéressants à jouer mais jamais su
 | Résistance / Vulnérabilité | dégâts subis | −10 % / +10 % | loups, Guérisseuse, Doyen, Loup Alpha, Loup Hurleur, potion |
 | Vitalité / Fragilité | PV max | ±10 % | Herboriste (Fragilité I), potion |
 | Chance / Malchance | chance (coffres, butin) | ±10 points | Mineur, Doyen (pénalité) |
-| Régénération | soin dans le temps | **+1 % des PV max par seconde** (soit 10 % toutes les 10 s) | Guérisseuse, potions |
+| Régénération | soin dans le temps | **+5 % des PV max par seconde** (v3) | Guérisseuse, Doyen, potions |
+| Immunité | dégâts subis | annule tout | Doyen (5 s) |
 
-Pour la Régénération, « 10 % de la statistique » ne veut rien dire au sens strict (c'est un soin, pas un pourcentage d'une valeur de base) : je propose de la définir comme **10 % des PV max rendus toutes les 10 secondes par niveau**. Un joueur à 30 PV récupère donc 0,3 PV/s avec Régénération I.
+Pour la Régénération, « 10 % de la statistique » ne veut rien dire au sens strict (c'est un soin, pas un pourcentage d'une valeur de base) : la v2 proposait 1 % des PV max par seconde ; **la v3 retient 5 % par seconde et par niveau** (Stéphane). Un joueur à 30 PV récupère donc 1,5 PV/s avec Régénération I.
 
 ### 1.2 Niveau X et immunité
 
-Le Doyen reçoit **Résistance X** (−100 % de dégâts subis, donc immunité) pendant 5 s. Il faut pour cela :
+**v3 : remplacé par l'effet Immunité (§0 bis), `maxLevel` reste à X pour l'affichage.** La v2 prévoyait : le Doyen reçoit **Résistance X** (−100 % de dégâts subis, donc immunité) pendant 5 s. Il faut pour cela :
 - monter `maxLevel` à 10 dans `effects.json` (les rôles restent bornés à III de façon permanente, voir §2.1) ;
 - passer le plafond `caps.taken` de [0,3 ; 2] à [0 ; 2].
 
@@ -123,7 +138,7 @@ Pas de pouvoir. Bot : comportement actuel.
 - **Bot** : annonce au Conseil le nombre de passages s'il est supérieur à 0.
 
 #### Doyen 🧓
-- **Capacité** : la **première** fois qu'il devrait mourir **la nuit**, il reste à 1 PV et reçoit **Résistance X (immunité) pendant 5 s**, puis **Vitesse II pendant 8 s** pour s'enfuir.
+- **Capacité** : la **première** fois qu'il devrait mourir **la nuit**, il reste à 1 PV et reçoit **Résistance X (immunité) pendant 5 s**, et **au même instant Régénération IV et Vitesse II pendant 8 s** pour s'enfuir (v3 : Immunité au lieu de Résistance X).
 - **Contrepartie (gardée)** : **Lenteur I permanente** ; s'il est **exécuté par le village**, tous les villageois vivants subissent **Malchance II et Faiblesse I** jusqu'à la fin du cycle suivant.
 - **Interactions** : la Guérisseuse l'aide à tenir au second assaut ; le Loup Alpha le tue plus vite.
 - **Difficulté** : F (crochet `lethal`, niveau X, §1.2).
@@ -140,7 +155,7 @@ Pas de pouvoir. Bot : comportement actuel.
 - **Difficulté** : F. **Bot** : aucun comportement spécial.
 
 #### Herboriste ⚗️
-- **Capacité** : elle seule connaît les recettes de potions, à fabriquer **près d'un feu de camp ou d'une forge**, **2 potions par jour au plus**. Une potion est un objet : elle se boit, se donne, et se retrouve dans les tombes (§4.1). Plus la potion est forte, plus elle coûte cher :
+- **Capacité** : elle seule connaît les recettes de potions, à fabriquer **près d'un feu de camp ou d'une forge**, **2 potions par jour au plus**. Une potion est un objet : elle se boit et se retrouve dans les tombes (§4.1). Plus la potion est forte, plus elle coûte cher :
 
 | Potion | Effet | Durée | Recette |
 |---|---|---|---|
@@ -230,7 +245,7 @@ Avec la Louve furtive, il faut être à **moins de 6 m** pour que ça se produis
 - **Il n'y a pas de « cible officielle » de la meute.** Pour le Loup Traqueur, je propose d'en créer une : un bouton **« Désigner la proie »** dans l'interface des loups (ou le nom écrit dans le canal meute). La dernière désignation de la nuit fait foi ; si personne ne désigne, c'est la cible choisie par les bots.
 
 ### 4.4 Points à confirmer (mes choix par défaut entre crochets)
-1. **Régénération** : 10 % des PV max toutes les 10 s par niveau. [oui]
+1. **Régénération** : 5 % des PV max par seconde et par niveau. [décidé par Stéphane]
 2. **Rencontre** : 5 s **cumulées** (pas forcément d'affilée) à moins de 50 m. [cumulées]
 3. **Guérisseuse « une fois par jour »** : une fois par cycle, remis à zéro à l'aube. [à l'aube]
 4. **Tir du Chasseur à 50–99 %** : l'armure et la Résistance de la cible **ne réduisent pas** ces dégâts. [elles ne réduisent pas]
@@ -291,7 +306,7 @@ Après chaque lot : `npm test`, `npm run sim` (aucune partie bloquée de 6 à 30
 
 ---
 
-## 7. Propositions (à valider ou non)
+## 7. Propositions (v3 : seule l'Apprentie voyante est retenue, les pourcentages restent ceux de Stéphane)
 
 ### 7.1 Petits ajustements de pourcentages
 - **Voyante** : 55 / 35 / 10 au lieu de 50 / 40 / 10. La condition de rencontre limite déjà beaucoup ses choix ; avec 40 % d'échec, elle risque de ne rien apprendre deux nuits de suite (16 % de chances), ce qui peut être frustrant.

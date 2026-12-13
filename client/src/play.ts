@@ -84,6 +84,8 @@ import './render';
     me.fx = s.fx.filter(function (f) { return f[2] >= 0; }).map(function (f) { return { id: f[0], lvl: f[1], t: f[2], src: '' }; }); me.fxV = (me.fxV || 0) + 1;
     me.fxAll = s.fx; me.arrive = Math.max(me.arrive > 0 && s.ar > 0 ? Math.min(me.arrive, s.ar) : s.ar, 0); me.revertT = s.rv; P.hud.revert = s.rv; P.hud.revertWait = s.rw;
     G.inspected = !!s.insp; me.inspected = !!s.insp; me.safe = !!s.safe;
+    if (s.ro && me.role !== s.ro) { me.role = s.ro; if (P.onRole) P.onRole(); }     // l'Apprentie devenue Voyante
+    G.pw = s.pw || null; G.tq = s.tq || null;
     if (!s.al && me.alive) markDead(me.id);
     if (!rt || s.vz !== zone.id) return;
     var seen = {}, i, r, e;
@@ -476,7 +478,8 @@ import './render';
     if (!Inv.bestFood(me)) { Sfx.play('error'); toast('Plus de nourriture.', 'warn'); return; }
     me.eatCd = 0.8; send({ t: 'eat' });
   };
-  P.transform = function () { if (me.alive && me.role === 'loup') send({ t: 'tf' }); };
+  P.transform = function () { if (me.alive && me.camp === 'loups') send({ t: 'tf' }); };
+  P.power = function (id) { if (me.alive) send({ t: 'power', id: id }); };
   P.travelTo = function (zid) { me.mapLock = true; flushMove(true); send({ t: 'travel', to: zid }); setTimeout(function () { if (me && zone && zone.id !== zid) me.mapLock = false; }, 1500); };
   P.returnFromBorder = function () {
     var a = Math.atan2(me.z, me.x), rb = T.radiusAt(a);

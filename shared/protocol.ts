@@ -36,6 +36,8 @@ export type GameMsg =
   | { t: 'pack'; text: string }
   | { t: 'inspect'; id: number }
   | { t: 'shoot'; id: number }
+  /** pouvoir du rôle (core/powers.ts) : id = cible, -1 sans cible */
+  | { t: 'power'; id: number }
   | { t: 'spec'; id: number };
 export type ClientMsg = LobbyMsg | GameMsg;
 
@@ -47,7 +49,10 @@ export interface LobbyState { code: string; host: number; you: number; started: 
 export type PlayerRow = number[];
 /** ligne d'instantané d'un animal : [index, x, z, yaw, drapeaux, pv %] */
 export type AnimalRow = number[];
-export interface SelfState { hp: number; mhp: number; ht: number; rg: number; fm: 0 | 1; fx: [string, number, number][]; al: 0 | 1; ar: number; rv: number; rw: string; insp: 0 | 1; z: number; vz: number; safe: 0 | 1 }
+export interface SelfState { hp: number; mhp: number; ht: number; rg: number; fm: 0 | 1; fx: [string, number, number][]; al: 0 | 1; ar: number; rv: number; rw: string; insp: 0 | 1; z: number; vz: number; safe: 0 | 1;
+  /** rôle actuel (l'Apprentie peut devenir Voyante) */ ro: string;
+  /** pouvoir du rôle : nom, icône, utilisable maintenant, cibles possibles (null : sans cible) */ pw: { n: string; i: string; can: number; tg: number[] | null } | null;
+  /** Loup Traqueur : [id de la proie, zone] */ tq?: number[] }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type GameEv = { k: string; [key: string]: any };
 export type ServerMsg =
@@ -65,7 +70,7 @@ export type ServerMsg =
   | { t: 'inv'; inv: any[]; equip: any[]; weapon: number }
   | { t: 'log'; l: { id: number; t: number; from: number; text: string; kind: string; zone: number }[] }
   | { t: 'know'; knows: Record<number, string>; saw: Record<number, boolean>; dead: number[] }
-  | { t: 'council'; c: { votes: Record<number, number>; resolved: boolean; result: number | null; counts?: Record<number, number>; none?: number } | null }
+  | { t: 'council'; c: { votes: Record<number, number>; resolved: boolean; result: number | null; counts?: Record<number, number>; none?: number; bonus?: Record<number, number> | null; nv?: number[] } | null }
   | { t: 'fix'; x: number; z: number }
   | { t: 'over'; winner: string; reason: string; roles: string[]; stats: { kills: number; executed: number }; day: number };
 
@@ -109,6 +114,7 @@ export function validateClientMsg(m: unknown): ClientMsg | null {
     case 'travel': return isInt(o.to, 0, 500) ? { t: 'travel', to: o.to } : null;
     case 'vote': return isInt(o.id, -1, 63) ? { t: 'vote', id: o.id } : null;
     case 'inspect': case 'shoot': case 'spec': return isInt(o.id, 0, 63) ? { t: o.t, id: o.id } as ClientMsg : null;
+    case 'power': return isInt(o.id, -1, 63) ? { t: 'power', id: o.id } : null;
     case 'say': case 'pack': { const text = cleanText(o.text); return text ? { t: o.t, text } as ClientMsg : null; }
     default: return null;
   }
