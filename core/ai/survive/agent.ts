@@ -157,7 +157,7 @@ export class Survival {
     if (!opts.length) return null;
     opts.sort((x, y) => y.v - x.v);
     // Facile : un tirage parmi les trois meilleurs, moins optimal sans être absurde (§8.2)
-    if (this.ctl.level === 0 && opts.length > 1) return this.rng(id).pick(opts.slice(0, 3));
+    if (this.ctl.brainOf(id).mind.level === 0 && opts.length > 1) return this.rng(id).pick(opts.slice(0, 3));
     return opts[0];
   }
 

@@ -3,25 +3,36 @@ import * as THREE from 'three';
 import { LR } from '../../core/lr';
 import '../../core/index';
 /* Lune Rouge — sons synthétisés (WebAudio), volume volontairement très bas. Aucun fichier audio. */
-  var S = LR.Sfx = { muted: false, volume: 0.11 };
-  var ctx = null, master = null, noiseBuf = null, amb = null, lastPlay = {};
+  // volume : niveau de base (très bas) ; vol.main, vol.music, vol.sfx : réglages du joueur (0..1, voir settings.ts)
+  var S = LR.Sfx = { muted: false, volume: 0.11, vol: { main: 1, music: 0.6, sfx: 1 } };
+  var ctx = null, master = null, sfxBus = null, noiseBuf = null, amb = null, mus = null, lastPlay = {};
+  function mainGain() { return S.muted ? 0 : S.volume * S.vol.main; }
 
   S.init = function () {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     try {
       ctx = new AC();
-      master = ctx.createGain(); master.gain.value = S.muted ? 0 : S.volume;
+      master = ctx.createGain(); master.gain.value = mainGain();
       var comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 6;
       master.connect(comp); comp.connect(ctx.destination);
+      sfxBus = ctx.createGain(); sfxBus.gain.value = S.vol.sfx; sfxBus.connect(master);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      startAmbient();
+      startAmbient(); startMusic();
     } catch (e) { ctx = null; }
+  };
+  /** réglages de volume (0..1) : général, musique, effets */
+  S.setVolumes = function (v) {
+    for (var k in v) if (typeof v[k] === 'number') S.vol[k] = Math.max(0, Math.min(1, v[k]));
+    if (!ctx) return;
+    master.gain.setTargetAtTime(mainGain(), ctx.currentTime, 0.05);
+    sfxBus.gain.setTargetAtTime(S.vol.sfx, ctx.currentTime, 0.05);
+    if (mus) mus.bus.gain.setTargetAtTime(S.vol.music, ctx.currentTime, 0.1);
   };
   S.setMuted = function (m) {
     S.muted = m; try { localStorage.setItem('lr_mute', m ? '1' : '0'); } catch (e) { }
-    if (master) master.gain.setTargetAtTime(m ? 0 : S.volume, ctx.currentTime, 0.05);
+    if (master) master.gain.setTargetAtTime(mainGain(), ctx.currentTime, 0.05);
   };
   try { S.muted = localStorage.getItem('lr_mute') === '1'; } catch (e) { }
 
@@ -39,7 +50,7 @@ import '../../core/index';
     env(g, t, o.a || 0.006, o.dur, o.vol || 0.3);
     var out = g;
     if (o.lp) { var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; g.connect(f); out = f; }
-    osc.connect(g); out.connect(o.dest || master); osc.start(t); osc.stop(t + o.dur + (o.a || 0.006) + 0.05);
+    osc.connect(g); out.connect(o.dest || sfxBus); osc.start(t); osc.stop(t + o.dur + (o.a || 0.006) + 0.05);
   }
   // o : {dur, vol, type, f, to, q, at, a}
   function noise(o) {
@@ -49,7 +60,7 @@ import '../../core/index';
     f.type = o.type || 'bandpass'; f.frequency.setValueAtTime(o.f || 1000, t); f.Q.value = o.q || 1;
     if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + o.dur);
     env(g, t, o.a || 0.004, o.dur, o.vol || 0.3);
-    src.connect(f); f.connect(g); g.connect(o.dest || master);
+    src.connect(f); f.connect(g); g.connect(o.dest || sfxBus);
     src.start(t, Math.random() * 0.9); src.stop(t + o.dur + (o.a || 0.004) + 0.05);
   }
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -134,7 +145,7 @@ import '../../core/index';
   function startAmbient() {
     var src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = noiseBuf; src.loop = true; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0.0;
-    src.connect(f); f.connect(g); g.connect(master); src.start();
+    src.connect(f); f.connect(g); g.connect(sfxBus); src.start();
     amb = { wind: g, windF: f, t: 0, next: 2, fireT: 0 };
   }
   // st : {night, biome, fire, brume, active}
@@ -145,6 +156,7 @@ import '../../core/index';
     w *= 1 + Math.sin(now * 0.35) * 0.35;
     amb.wind.gain.setTargetAtTime(w, now, 0.6);
     amb.windF.frequency.setTargetAtTime(st.brume ? 260 : 380 + Math.sin(now * 0.23) * 120, now, 0.8);
+    music(st);
     if (!st.active || S.muted) return;
     amb.next -= dt;
     if (amb.next <= 0) {
@@ -154,5 +166,54 @@ import '../../core/index';
     }
     if (st.fire) { amb.fireT -= dt; if (amb.fireT <= 0) { amb.fireT = rnd(0.05, 0.35); S.play('fire', rnd(0.3, 1)); } }
   };
+  // ---------- Musique (synthétisée, discrète) : jour, approche du Conseil, nuit ----------
+  var NOTE = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
+  var DAY_PENTA = [60, 62, 64, 67, 69, 72, 74, 76];                       // do majeur pentatonique
+  var DAY_CHORDS = [[48, 55, 64], [45, 52, 60], [41, 48, 57], [43, 50, 59]];   // do, la m, fa, sol
+  var NIGHT_SCALE = [62, 63, 65, 67, 69, 70, 72];                           // ré phrygien
+  function startMusic() {
+    mus = { bus: ctx.createGain(), g: {}, mode: '', next: 0, step: 0, mel: 3 };
+    mus.bus.gain.value = S.vol.music; mus.bus.connect(master);
+    ['day', 'tense', 'night'].forEach(function (k) { var g = ctx.createGain(); g.gain.value = 0; g.connect(mus.bus); mus.g[k] = g; });
+    // nappes continues : la nuit, une quinte grave qui respire ; avant le Conseil, un bourdon tendu
+    drone([NOTE(38), NOTE(45)], 'sine', 260, 0.05, mus.g.night, 0.07);
+    drone([NOTE(33), NOTE(40), NOTE(46)], 'sawtooth', 170, 0.035, mus.g.tense, 0.18);
+  }
+  function drone(fs, type, lp, vol, dest, lfoHz) {
+    var f = ctx.createBiquadFilter(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
+    f.type = 'lowpass'; f.frequency.value = lp; g.gain.value = vol; f.connect(g); g.connect(dest);
+    l.frequency.value = lfoHz; lg.gain.value = vol * 0.6; l.connect(lg); lg.connect(g.gain); l.start();
+    fs.forEach(function (fr) { var o = ctx.createOscillator(); o.type = type; o.frequency.value = fr; o.detune.value = rnd(-6, 6); o.connect(f); o.start(); });
+  }
+  function musicStep(mode, at) {
+    var st = mus.step++;
+    if (mode === 'day') {
+      if (st % 8 === 0) DAY_CHORDS[(st / 8) % 4].forEach(function (m) { tone({ f: NOTE(m), dur: 3.6, type: 'sine', vol: 0.045, a: 0.6, at: at, lp: 1400, dest: mus.g.day }); });
+      if (Math.random() < 0.5) {
+        mus.mel = Math.max(0, Math.min(DAY_PENTA.length - 1, mus.mel + (Math.random() < 0.5 ? -1 : 1) * (Math.random() < 0.25 ? 2 : 1)));
+        tone({ f: NOTE(DAY_PENTA[mus.mel]), dur: 0.55, type: 'triangle', vol: 0.05, a: 0.02, at: at, lp: 2600, dest: mus.g.day });
+      }
+      return 0.5;
+    }
+    if (mode === 'tense') {
+      tone({ f: 62, to: 48, dur: 0.22, type: 'sine', vol: st % 2 ? 0.06 : 0.12, a: 0.005, at: at, dest: mus.g.tense });
+      if (st % 8 === 4) tone({ f: NOTE(Math.random() < 0.5 ? 81 : 82), dur: 1.4, type: 'triangle', vol: 0.02, a: 0.3, at: at, lp: 2200, dest: mus.g.tense });
+      return 0.42;
+    }
+    if (Math.random() < 0.2) tone({ f: NOTE(NIGHT_SCALE[Math.floor(Math.random() * NIGHT_SCALE.length)] - (Math.random() < 0.3 ? 12 : 0)), dur: 2.6, type: 'sine', vol: 0.04, a: 0.25, at: at, lp: 1200, dest: mus.g.night });
+    return 0.6;
+  }
+  // st : {active, ph, soon} ; appelée avec l'ambiance
+  function music(st) {
+    if (!mus) return;
+    var now = ctx.currentTime, mode = !st.active ? '' : st.ph === 'night' ? 'night' : st.ph === 'council' || st.soon ? 'tense' : 'day';
+    if (mode !== mus.mode) {
+      for (var k in mus.g) mus.g[k].gain.setTargetAtTime(k === mode ? 1 : 0, now, 1.2);
+      mus.mode = mode; mus.next = Math.max(mus.next, now + 0.05);
+    }
+    if (!mode || S.muted || S.vol.music <= 0) { mus.next = now + 0.1; return; }
+    while (mus.next < now + 0.3) { var at = mus.next - now; mus.next += musicStep(mode, Math.max(0, at)); }
+  }
+
   // reprise du son après une mise en arrière-plan (iOS suspend ou interrompt le contexte audio)
   S.resume = function () { try { if (ctx && ctx.state !== 'running') { var p = ctx.resume(); if (p && p.catch) p.catch(function () { }); } } catch (e) { } };

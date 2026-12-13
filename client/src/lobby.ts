@@ -2,10 +2,20 @@
 import { D } from '../../core/index';
 import type { Cfg } from '../../core/types';
 import { RULE_LABELS } from '../../shared/labels';
+import { PRESETS, presetOf } from '../../shared/presets';
 import type { LobbyState, ServerMsg } from '../../shared/protocol';
 import { Net } from './host';
 
 const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+
+// les règles du salon, rangées par thème ; ce qui n'est dans aucun groupe finit dans « Autres »
+const GROUPS: [string, (k: string) => boolean][] = [
+  ['👥 Partie', (k) => ['maxPlayers', 'botTarget', 'fillBots', 'wolfRatio', 'cycleLimit'].includes(k)],
+  ['🤖 Bots', (k) => k.startsWith('botLevel') || k.startsWith('adv') || k === 'botFood'],
+  ['⏱️ Durées', (k) => k.endsWith('Len')],
+  ['🌍 Monde', (k) => ['zonesPerPlayer', 'density', 'maxNeighbors', 'foodHeal'].includes(k) || k.startsWith('ore')],
+  ['🎭 Rôles', (k) => k === 'roleMode' || k === 'revealOnDeath' || k.startsWith('role_')]
+];
 
 export interface LobbyHooks { onGameMsg(m: ServerMsg, net: Net): void; onClosed(): void; sfx(name: string): void }
 
@@ -91,8 +101,10 @@ export class LobbyUI {
       '<div class="lrow"><input id="lbLink" readonly value="' + esc(link) + '" style="flex:1"><button class="btn" id="lbCopy">Copier le lien</button></div>' +
       '<div class="dim" style="margin-top:10px">' + humans + ' joueur' + (humans > 1 ? 's' : '') + ' dans le salon · la partie comptera ' + total + ' joueurs (' + (total - humans) + ' bots) dont ' + wolves + ' loup' + (wolves > 1 ? 's' : '') + '</div>' +
       '<div class="mem">' + st.members.map((m) => '<span class="' + (m.online ? '' : 'off ') + (m.id === st.host ? 'host' : '') + '">' + esc(m.name) + (m.id === st.you ? ' (toi)' : '') + '</span>').join('') + '</div>' +
-      '<details style="margin-top:12px"' + (host ? ' open' : '') + '><summary>Règles du monde ' + (host ? '' : '<span class="dim">(réglées par le créateur du salon)</span>') + '</summary><div class="rules">' +
-      keys.map((k) => { const sp = D.CFG_SPEC[k]; return '<div><label>' + esc(RULE_LABELS[k]) + '</label><input data-k="' + k + '" type="number" step="any" min="' + sp[1] + '" max="' + sp[2] + '" value="' + (st.rules as unknown as Record<string, number>)[k] + '"' + (host && !st.started ? '' : ' disabled') + '></div>'; }).join('') + '</div></details>' +
+      this.presetRow(st, host) +
+      '<details style="margin-top:8px"><summary>⚙️ Paramètres avancés ' + (host ? '' : '<span class="dim">(réglés par le créateur du salon)</span>') + '</summary>' +
+      this.groups(keys).map(([title, ks]) => '<div class="rgroup">' + title + '</div><div class="rules">' +
+        ks.map((k) => { const sp = D.CFG_SPEC[k]; return '<div><label>' + esc(RULE_LABELS[k]) + '</label><input data-k="' + k + '" type="number" step="any" min="' + sp[1] + '" max="' + sp[2] + '" value="' + (st.rules as unknown as Record<string, number>)[k] + '"' + (host && !st.started ? '' : ' disabled') + '></div>'; }).join('') + '</div>').join('') + '</details>' +
       '<div class="lerr">' + esc(this.err) + '</div>' +
       '<div class="lrow">' + (st.started ? '<span class="dim">Partie en cours…</span>' : host ? '<button class="btn pri" id="lbStart">▶ Lancer la partie</button>' : '<span class="dim">En attente du lancement par le créateur du salon…</span>') + '<button class="btn" id="lbLeave" style="margin-left:auto">Quitter le salon</button></div>';
     this.q('lbCopy').onclick = () => {
@@ -102,12 +114,30 @@ export class LobbyUI {
     };
     this.q('lbLeave').onclick = () => { this.net?.raw({ t: 'leave' }); };
     const sb = document.getElementById('lbStart'); if (sb) sb.onclick = () => { this.hooks.sfx('open'); this.net?.raw({ t: 'start' }); };
+    if (host && !st.started) this.card.querySelectorAll<HTMLElement>('[data-preset]').forEach((b) => { b.onclick = () => {
+      const p = PRESETS.find((x) => x.id === b.dataset.preset); if (!p) return;
+      this.hooks.sfx('click'); this.net?.raw({ t: 'rules', rules: { ...p.cfg } as Partial<Cfg> });
+    }; });
     if (host && !st.started) this.card.querySelectorAll<HTMLInputElement>('[data-k]').forEach((inp) => { inp.onchange = () => {
       const v = parseFloat(inp.value); if (!isFinite(v)) return;
       if (this.rulesTimer) clearTimeout(this.rulesTimer);
       this.pending[inp.dataset.k as keyof Cfg] = v;
       this.rulesTimer = setTimeout(() => { const rules = this.pending; this.pending = {}; this.net?.raw({ t: 'rules', rules }); }, 150);
     }; });
+  }
+  /** Facile / Moyen / Difficile : remplit d'un coup les règles concernées (shared/presets.ts) */
+  private presetRow(st: LobbyState, host: boolean): string {
+    const cur = presetOf(st.rules as unknown as Record<string, number>), dis = host && !st.started ? '' : ' disabled';
+    return '<div class="lrow" style="margin-top:12px"><span class="dim" style="font-weight:800">Difficulté</span>' +
+      PRESETS.map((p) => '<button class="chip' + (cur && cur.id === p.id ? ' on' : '') + '" data-preset="' + p.id + '" data-tip="' + esc(p.desc) + '"' + dis + '>' + p.icon + ' ' + p.name + '</button>').join('') +
+      (cur ? '' : '<span class="chip on" style="background:rgba(255,255,255,.14);color:#fff;border-color:var(--line2)">✏️ Perso</span>') + '</div>' +
+      '<div class="dim" style="font-size:11px">En Facile, les bots du camp des joueurs sont forts et ceux d\'en face faibles (si tous les joueurs sont du même camp ; sinon les bots ont le niveau indiqué dans Bots).</div>';
+  }
+  private groups(keys: string[]): [string, string[]][] {
+    const out: [string, string[]][] = GROUPS.map(([t]) => [t, []]), rest: string[] = [];
+    for (const k of keys) { const i = GROUPS.findIndex(([, f]) => f(k)); if (i >= 0) out[i][1].push(k); else rest.push(k); }
+    if (rest.length) out.push(['Autres', rest]);
+    return out.filter(([, ks]) => ks.length);
   }
   private q(id: string): HTMLElement { return document.getElementById(id) as HTMLElement; }
 }

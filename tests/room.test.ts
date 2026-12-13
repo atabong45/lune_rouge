@@ -114,6 +114,12 @@ describe('Room : absences', () => {
     room.step(0.1); inbox[0].push(...room.drain(0));
     expect(room.isOver()).toBe(true);
     const over = inbox[0].find((m) => m.t === 'over')!; expect(over.t === 'over' && over.roles).toHaveLength(8);
+    // le récit de la partie pour l'écran de fin : une ligne par mort, chaque Conseil avec ses votes
+    if (over.t === 'over') {
+      const st = over.story!; expect(st.deaths).toHaveLength(room.G.players.filter((p) => !p.alive).length);
+      expect(st.councils.length).toBeGreaterThan(0);
+      for (const c of st.councils) for (const [v, t] of c.votes) { expect(v).toBeGreaterThanOrEqual(0); expect(t).toBeGreaterThanOrEqual(-1); }
+    }
     const s = room.summary(); expect(s.winner).toMatch(/village|loups/); expect(s.players).toHaveLength(8); expect(s.players.filter((p) => p.human)).toHaveLength(2);
   });
 });

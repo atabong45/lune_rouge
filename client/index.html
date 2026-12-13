@@ -165,6 +165,9 @@
   /* ---------- menu ---------- */
   #menu { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; padding: calc(12px + var(--st)) calc(16px + var(--sr)) calc(12px + var(--sb)) calc(max(16px, 5vw) + var(--sl)); background: linear-gradient(90deg, rgba(6,8,20,.86) 0%, rgba(6,8,20,.55) 38%, rgba(6,8,20,0) 68%); }
   #menu.on { display: flex; overflow-y: auto; }
+  #advSet { padding: 9px 10px 1px; margin-bottom: 9px; border: 1px solid var(--line); border-radius: 12px; background: rgba(10,14,26,.45); }
+  #advSet .mrow > label { width: 78px; }
+  #segDiff .chip.custom { background: rgba(255,255,255,.14); border-color: var(--line2); color: #fff; }
   .mcard { width: min(400px, 100%); margin: auto 0; animation: winIn .5s cubic-bezier(.2,1.2,.4,1); }
   .logo { font-size: clamp(34px, 6.4vw, 60px); font-weight: 900; line-height: .95; letter-spacing: 1px; margin: 0; background: linear-gradient(#ffb199, #ff4a3a 55%, #b3261c); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px rgba(255,74,58,.45)); }
   .tagline { margin: 6px 0 14px; font-size: 13px; font-weight: 700; color: #dfe6f3; text-shadow: 0 1px 4px #000; }
@@ -188,6 +191,8 @@
   .card { background: var(--glass2); border: 1px solid var(--line2); border-radius: 18px; padding: 14px 16px; width: min(520px, 100%); max-height: 100%; overflow-y: auto; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: winIn .35s cubic-bezier(.2,1.4,.4,1); }
   #reveal .big { font-size: 58px; line-height: 1; animation: flipIn .7s cubic-bezier(.2,1.4,.4,1); } @keyframes flipIn { from { transform: rotateY(180deg) scale(.4); opacity: 0; } }
   #reveal h2 { margin: 4px 0 6px; font-size: 25px; font-weight: 900; }
+  #end .endBody { text-align: left; font-size: 12.5px; line-height: 1.45; } #end .endBody p { margin: 4px 0; } #end .endBody .sect { margin: 8px 0 2px; font-weight: 900; color: var(--gold); font-size: 12px; }
+  #end .endBody .dim { color: var(--dim); } #end .vrow { margin: 2px 0; } #end .vrow .vc { font-weight: 900; color: var(--gold); margin: 0 3px; }
   .tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; margin: 2px; border: 1px solid var(--line2); }
   .tag.w { background: rgba(255,90,74,.3); border-color: rgba(255,90,74,.6); } .tag.v { background: rgba(99,214,131,.22); border-color: rgba(99,214,131,.5); }
   .tip { text-align: left; font-size: 12.5px; line-height: 1.5; font-weight: 600; background: rgba(255,255,255,.05); border-radius: 12px; padding: 8px 12px; margin: 8px 0 10px; } .tip b { color: var(--gold); }
@@ -222,6 +227,7 @@
   #lobby .code { font-size: 26px; font-weight: 800; letter-spacing: 4px; }
   #lobby .mem { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } #lobby .mem span { padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,.09); border: 1px solid var(--line); font-size: 13px; }
   #lobby .mem span.off { opacity: .45; } #lobby .mem span.host::after { content: " 👑"; }
+  #lobby .rgroup { margin-top: 12px; font-size: 12px; font-weight: 900; color: var(--gold); }
   #lobby .rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 8px; }
   #lobby .rules label { display: block; font-size: 11px; color: var(--dim); margin-bottom: 2px; } #lobby .rules input { width: 100%; padding: 6px 8px; }
   #lobby .lerr { color: #ff9a8f; min-height: 18px; font-size: 13px; margin-top: 6px; }
@@ -231,6 +237,10 @@
   #tipBox { position: fixed; z-index: 90; max-width: min(260px, 80vw); padding: 7px 10px; border-radius: 10px; background: rgba(10,16,28,.94); border: 1px solid var(--line); color: #fff; font-size: 12px; font-weight: 600; line-height: 1.35; white-space: pre-line; box-shadow: 0 6px 18px rgba(0,0,0,.5); pointer-events: none; opacity: 0; transform: translateY(3px); transition: opacity .15s, transform .15s; }
   #tipBox.on { opacity: 1; transform: none; }
   [data-tip] { -webkit-touch-callout: none; }
+  .panel .win, .mcard, #end .card, #reveal .card, #lobby .lcard, #tl, #tc, #feed, #toasts, #ctx, #warn { zoom: var(--uiz, 1); }
+  #tipBox { font-size: calc(12px * var(--uiz, 1)); }
+  #setBody .srow { display: flex; align-items: center; gap: 10px; margin: 8px 0; } #setBody .srow > label { width: 120px; flex: none; font-weight: 800; font-size: 12px; }
+  #setBody input[type=range] { flex: 1; accent-color: var(--gold); } #setBody .val { width: 42px; text-align: right; font-weight: 800; font-size: 12px; color: var(--dim); }
 </style>
 </head>
 <body>
@@ -247,11 +257,12 @@
   </div>
   <div id="tc"><div id="phaseTxt"></div><div id="zoneTxt"></div></div>
   <div id="tr">
+    <button class="ib tipme" data-tip-hold id="bHelpG" title="Aide : ta partie, ton rôle, les rôles, les règles">❓</button>
     <button class="ib tipme" data-tip-hold id="bAcc" title="Tchat : parler aux autres joueurs (Entrée)">💬</button>
     <button class="ib tipme" data-tip-hold id="bBag" title="Sac : inventaire, équipement et fabrication (I)">🎒</button>
     <button class="ib tipme" data-tip-hold id="bMap" title="Carte du monde : zones, routes, ta position (M)">🗺️</button>
     <button class="ib tipme" data-tip-hold id="bSnd" title="Couper ou remettre le son">🔊</button>
-    <button class="ib tipme" data-tip-hold id="bFull" title="Plein écran">⛶</button>
+    <button class="ib tipme" data-tip-hold id="bSet" title="Réglages : volume, musique, caméra, graphismes, taille du texte">⚙️</button>
   </div>
   <div id="feed"></div>
   <div id="warn"></div>
@@ -313,8 +324,10 @@
 </div></div>
 
 <div id="help" class="panel" style="z-index:45"><div class="win sm">
-  <div class="head"><h2>📖 Comment jouer</h2><button class="x" id="helpClose">Fermer ✕</button></div>
-  <div class="scroll how">
+  <div class="head"><h2>📖 Aide</h2><button class="x" id="helpClose">Fermer ✕</button></div>
+  <div class="seg" id="helpTabs" style="margin:0 0 8px"></div>
+  <div class="scroll how" id="helpBody"></div>
+  <div id="helpRules" class="hidden">
     <p><b>But :</b> les villageois doivent éliminer tous les loups-garous ; les loups, tous les villageois.</p>
     <p><b>☀️ Jour :</b> récolte, fabrique des outils en pierre (hache, pioche, épée), mine le cuivre puis le fer, forge une armure. Attention : on peut s'attaquer à toute heure, mais les témoins parlent.</p>
     <p><b>💬 Tchat :</b> en temps normal, seuls les joueurs de ta zone t'entendent. Il devient global pendant l'assemblée d'ouverture et le Conseil.</p>
@@ -327,7 +340,13 @@
       <div><kbd>Maj</kbd> courir · <kbd>Espace</kbd> esquive</div><div><kbd>E</kbd> action · <kbd>F</kbd> / clic : attaque</div>
       <div><kbd>R</kbd> manger · <kbd>I</kbd> sac · <kbd>M</kbd> carte</div><div><kbd>T</kbd> pouvoir de rôle · <kbd>Entrée</kbd> tchat</div>
     </div>
+    <p style="margin-top:10px"><b>Astuce :</b> touche une icône, un effet ou un objet pour savoir à quoi il sert. Sur les boutons du haut, garde le doigt appuyé.</p>
   </div>
+</div></div>
+
+<div id="settings" class="panel" style="z-index:46"><div class="win sm">
+  <div class="head"><h2>⚙️ Réglages</h2><button class="x" id="setClose">Fermer ✕</button></div>
+  <div class="scroll how" id="setBody"></div>
 </div></div>
 
 <div id="menu" class="on">
@@ -336,10 +355,22 @@
     <p class="tagline">Survis le jour. Démasque les loups. Crains la nuit.</p>
     <div class="mrow"><label>Pseudo</label><input id="inName" maxlength="14" value="Joueur" autocomplete="off" spellcheck="false"></div>
     <div class="mrow"><label>Joueurs</label><div class="seg" id="segN"><button class="chip" data-v="6">6</button><button class="chip on" data-v="8">8</button><button class="chip" data-v="12">12</button><button class="chip" data-v="16">16</button><button class="chip" data-v="24">24</button><button class="chip" data-v="30">30</button></div></div>
-    <div class="mrow"><label>Rôle</label><div class="seg" id="segRole"><button class="chip on" data-v="random">🎲 Hasard</button><button class="chip" data-v="villageois" title="Villageois">🧑‍🌾</button><button class="chip" data-v="loup" title="Loup-garou">🐺</button><button class="chip" data-v="voyante" title="Voyante">🔮</button><button class="chip" data-v="chasseur" title="Chasseur">🏹</button></div></div>
-    <div class="mrow"><label title="Adresse des bots : ce qu'ils remarquent, retiennent et recoupent, et l'entente des loups. Difficile vise une partie équilibrée avec les rôles">Niveau</label><div class="seg" id="segLevel"><button class="chip" data-v="0" title="Bots distraits, qui oublient vite ; loups sans coordination">🙂 Facile</button><button class="chip" data-v="1" title="Bots moins attentifs : les loups gagnent souvent">😐 Normal</button><button class="chip on" data-v="2" title="Bots attentifs qui n'oublient rien : le niveau conseillé">😈 Difficile</button></div></div>
-    <div class="mrow"><label title="Petits avantages accordés aux bots pour qu'ils te donnent du fil à retordre">Atouts des bots</label><div class="seg" id="segAdv"><button class="chip on" data-v="A2" title="Les bots savent qui est dans leur zone">📍 Zone</button><button class="chip on" data-v="A3" title="Les loups flairent les villageois des zones voisines">👃 Flair</button><button class="chip on" data-v="A4" title="Les villageois ont parfois une intuition sur ceux qu'ils croisent">💭 Intuition</button><button class="chip on" data-v="A5" title="Les bots vérifient parfois si un alibi annoncé dans le tchat est vrai">🕵️ Alibis</button><button class="chip on" data-v="A6" title="La nuit, les bots entendent les cris des zones voisines">👂 Cris</button></div></div>
-    <div class="mrow" style="margin-top:12px"><button class="btn pri" id="bPlay">▶ Solo</button><button class="btn" id="bMulti">🌐 Multijoueur</button><button class="ib tipme" data-tip-hold id="bHelp" title="Comment jouer">📖</button><button class="ib tipme" data-tip-hold id="bSndM" title="Couper ou remettre le son">🔊</button></div>
+    <div class="mrow"><label class="tipme" title="La difficulté pour toi : en Facile tes alliés sont forts et tes adversaires faibles, en Difficile c'est l'inverse">Difficulté</label><div class="seg" id="segDiff"></div></div>
+    <div class="mrow"><button class="btn" id="bAdvSet" style="flex:1">⚙️ Paramètres avancés</button></div>
+    <div id="advSet" class="hidden">
+      <div class="dim" id="advNote" style="font-size:11px;font-weight:700;margin:-2px 0 8px">Choisir Facile, Moyen ou Difficile ci-dessus remplit tous ces réglages. Change ce que tu veux ensuite.</div>
+      <div class="mrow"><label>Rôle</label><div class="seg" id="segRole"></div></div>
+      <div class="mrow"><label class="tipme" title="Ce que les bots de ton camp remarquent, retiennent et recoupent">Alliés</label><div class="seg" data-k="botLevelAlly"><button class="chip" data-v="0">🙂 Facile</button><button class="chip" data-v="1">😐 Normal</button><button class="chip" data-v="2">😈 Difficile</button></div></div>
+      <div class="mrow"><label class="tipme" title="Niveau des bots du camp d'en face">Adversaires</label><div class="seg" data-k="botLevelFoe"><button class="chip" data-v="0">🙂 Facile</button><button class="chip" data-v="1">😐 Normal</button><button class="chip" data-v="2">😈 Difficile</button></div></div>
+      <div class="mrow"><label class="tipme" title="Petits avantages accordés aux bots pour qu'ils te donnent du fil à retordre">Atouts des bots</label><div class="seg" id="segAdv"><button class="chip on" data-v="A2" title="Les bots savent qui est dans leur zone">📍 Zone</button><button class="chip on" data-v="A3" title="Les loups flairent les villageois des zones voisines">👃 Flair</button><button class="chip on" data-v="A4" title="Les villageois ont parfois une intuition sur ceux qu'ils croisent">💭 Intuition</button><button class="chip on" data-v="A5" title="Les bots vérifient parfois si un alibi annoncé dans le tchat est vrai">🕵️ Alibis</button><button class="chip on" data-v="A6" title="La nuit, les bots entendent les cris des zones voisines">👂 Cris</button></div></div>
+      <div class="mrow"><label class="tipme" title="Ce que tout le monde apprend quand un joueur meurt">À la mort</label><div class="seg" data-k="revealOnDeath"><button class="chip" data-v="0">Rien</button><button class="chip" data-v="1">Le camp</button><button class="chip" data-v="2">Le rôle</button></div></div>
+      <div class="mrow"><label>Conseil</label><div class="seg" data-k="councilLen"><button class="chip" data-v="30">30 s</button><button class="chip" data-v="40">40 s</button><button class="chip" data-v="50">50 s</button><button class="chip" data-v="60">60 s</button><button class="chip" data-v="90">90 s</button></div></div>
+      <div class="mrow"><label class="tipme" title="Durée d'un jour, à partir du jour 2 (le premier dure plus longtemps)">Jour</label><div class="seg" data-k="dayLen"><button class="chip" data-v="180">3 min</button><button class="chip" data-v="240">4 min</button><button class="chip" data-v="300">5 min</button><button class="chip" data-v="420">7 min</button></div></div>
+      <div class="mrow"><label>Nuit</label><div class="seg" data-k="nightLen"><button class="chip" data-v="90">1 min 30</button><button class="chip" data-v="120">2 min</button><button class="chip" data-v="180">3 min</button></div></div>
+      <div class="mrow"><label class="tipme" title="Quantité de cuivre, de fer et de diamant dans le monde">Minerai</label><div class="seg" data-k="ore"><button class="chip" data-v="0.8">Rare</button><button class="chip" data-v="1">Normal</button><button class="chip" data-v="1.5">Abondant</button></div></div>
+      <div class="mrow"><label class="tipme" title="PV rendus par la nourriture">Nourriture</label><div class="seg" data-k="foodHeal"><button class="chip" data-v="0.8">Soigne peu</button><button class="chip" data-v="1">Normale</button><button class="chip" data-v="1.5">Soigne bien</button></div></div>
+    </div>
+    <div class="mrow" style="margin-top:12px"><button class="btn pri" id="bPlay">▶ Solo</button><button class="btn" id="bMulti">🌐 Multijoueur</button><button class="ib tipme" data-tip-hold id="bHelp" title="Comment jouer">📖</button><button class="ib tipme" data-tip-hold id="bSndM" title="Couper ou remettre le son">🔊</button><button class="ib tipme" data-tip-hold id="bSetM" title="Réglages : volume, musique, caméra, graphismes, taille du texte">⚙️</button></div>
     <div class="mfoot">Solo contre des bots (hors ligne) · ou crée un salon et partage le lien</div>
   </div>
 </div>

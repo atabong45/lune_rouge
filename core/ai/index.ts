@@ -11,7 +11,7 @@ import { formatTrace, type TraceLine } from './debug/trace';
 import type { Percept, Verdict } from './percepts';
 import { Social } from './social/dialogue';
 import { Pack } from './pack';
-import { levelOf, makeMind, type Level } from './mind';
+import { botLevel, humanCamp, levelOf, makeMind, type Level } from './mind';
 import { Survival } from './survive/agent';
 import { chooseAccusation, chooseShot, chooseVision, chooseVote, chooseWolfAccusation, chooseWolfTarget, chooseWolfVote, nightReaction, seerShouldReveal } from './decide';
 
@@ -38,6 +38,8 @@ export interface AIOptions {
   maxPerStep?: number;
   /** étape 3 : récolte, craft, retour avant la nuit, regroupement, combats pesés (par défaut oui) */
   survive?: boolean;
+  /** en simulation : ce bot tient la place du joueur (niveaux par camp, voir mind.ts botLevel) ; il joue en Difficile */
+  focus?: number;
 }
 
 /** coût de l'IA mesuré par pas (temps réel, pour information seulement : il n'influe sur aucune décision) */
@@ -58,6 +60,8 @@ export class AIController {
   readonly survive: Survival;
   /** niveau des bots de la partie (Facile, Normal, Difficile) */
   readonly level: Level;
+  /** camp du joueur (ou du bot qui le remplace en simulation), pour les niveaux par camp */
+  readonly focusCamp: string | null;
   private reveal = new Map<string, boolean>();
   private senses = new Map<number, Senses>();
   private setup: PublicSetup;
@@ -73,8 +77,10 @@ export class AIController {
     for (const k of LOBBY_ADVANTAGES) if (cfg['adv' + k] !== undefined) fromCfg[k] = !!Number(cfg['adv' + k]);
     const adv = { ...(aiCfg.advantages as Advantages), ...fromCfg, ...(opts.advantages || {}) };
     for (const k of ADVANTAGE_CODES) adv[k] = !!adv[k];
-    this.oracle = new Oracle(G, adv);
+    this.oracle = new Oracle(G, adv, (id: number) => this.brainOf(id).mind.L.a5);
     this.level = levelOf(G.cfg);
+    const fp = opts.focus !== undefined ? G.players[opts.focus] : null;
+    this.focusCamp = fp ? fp.camp : humanCamp(G);
     // le nombre de loups est public (affiché au salon) : on le relève une fois, ici, côté moteur
     this.setup = { wolvesTotal: G.players.filter((p) => p.camp === 'loups').length };
     this.pack = new Pack(this);
@@ -82,6 +88,12 @@ export class AIController {
     this.survive = new Survival(this);
   }
 
+  /** niveau d'un bot : celui de la partie, ou celui de son camp quand la partie règle les deux camps à part */
+  levelFor(id: number): Level {
+    if (id === this.opts.focus) return 2;
+    const p = this.G.players[id];
+    return p ? botLevel(this.G.cfg, this.focusCamp, p.camp) : this.level;
+  }
   sensesOf(id: number): Senses {
     let s = this.senses.get(id);
     if (!s) { s = makeSenses(this.G, id, this.setup, this.opts.guard ? guardedPlayers(id) : rawPlayers); this.senses.set(id, s); }
@@ -89,7 +101,7 @@ export class AIController {
   }
   brainOf(id: number): Brain {
     let b = this.brains.get(id);
-    if (!b) { b = new Brain(id, aiCfg.trace.perBot); b.mind = makeMind(this.G, id, this.level); this.brains.set(id, b); }
+    if (!b) { b = new Brain(id, aiCfg.trace.perBot); b.mind = makeMind(this.G, id, this.levelFor(id)); this.brains.set(id, b); }
     return b;
   }
 

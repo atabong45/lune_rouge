@@ -5,7 +5,7 @@ import { D, Effects, Inv, Pow, Rules as R, makeCfg } from './index';
 import type { CfgInput, Game, GameEvent, Player } from './types';
 import { ZoneSim } from './zonesim';
 import { installAI } from './ai/index';
-import { FLAG, type GameEv, type GameMsg, type SelfState, type ServerMsg, type ZoneInfo } from '../shared/protocol';
+import { FLAG, type GameEv, type GameStory, type GameMsg, type SelfState, type ServerMsg, type ZoneInfo } from '../shared/protocol';
 
 export interface RoomOpts {
   seed?: number; cfg?: CfgInput | null;
@@ -45,6 +45,7 @@ export class Room {
   private takeoverDelay: number;
   private deaths: Record<number, { day: number; cause: string; by: string }> = {};
   private voteLog: RoomSummary['votes'] = [];
+  private story: GameStory = { deaths: [], councils: [] };
   private lastPhase: string;
   private publicDead = new Set<number>();
 
@@ -311,6 +312,7 @@ export class Room {
       if (e.t === 'death') {
         const v = G.players[e.id!];
         this.deaths[v.id] = { day: G.dayNum, cause: e.cause, by: e.by >= 0 && G.players[e.by] ? G.players[e.by].role : '' };
+        this.story.deaths.push({ id: v.id, day: G.dayNum, ph: G.phase, cause: String(e.cause || ''), by: e.by >= 0 && G.players[e.by] ? e.by : -1 });
         const s = this.sims.get(e.zone!); if (s && e.cause !== 'vote') s.addTomb(v, e.x, e.z);
         if (e.cause === 'vote' || e.cause === 'hunter') this.publicDead.add(v.id);
         const vc = this.clients.get(v.id); if (vc) { vc.gather = null; vc.spec = -1; }
@@ -318,7 +320,9 @@ export class Room {
         const vc = this.clients.get(e.id!);
         if (vc && !vc.bot) { vc.gather = null; vc.wearAcc += e.amt; if (vc.wearAcc >= 6) { vc.wearAcc = 0; const v = G.players[e.id!]; (v.equip || []).forEach((g) => { if (g) Inv.wear(g, 1); }); Inv.refresh(v); R.refresh(v, G); } }
       } else if (e.t === 'councilResult') {
-        const c0 = G.council; if (c0) { const counts: Record<string, number> = {}; for (const k in (c0.counts || {})) counts[G.players[+k].name] = c0.counts![+k]; if (c0.none) counts['personne'] = c0.none; this.voteLog.push({ day: G.dayNum, result: e.id !== undefined && e.id >= 0 && G.players[e.id] ? G.players[e.id].name : 'personne', counts }); }
+        const c0 = G.council;
+        if (c0) this.story.councils.push({ day: G.dayNum, result: e.id !== undefined && e.id >= 0 ? e.id : -1, votes: Object.keys(c0.votes).map((k) => [+k, c0.votes[+k]] as [number, number]), bonus: c0.bonus ? { ...c0.bonus } : null });
+        if (c0) { const counts: Record<string, number> = {}; for (const k in (c0.counts || {})) counts[G.players[+k].name] = c0.counts![+k]; if (c0.none) counts['personne'] = c0.none; this.voteLog.push({ day: G.dayNum, result: e.id !== undefined && e.id >= 0 && G.players[e.id] ? G.players[e.id].name : 'personne', counts }); }
       }
       const out: GameEv = { ...e, k: e.t } as GameEv; delete (out as any).t; delete (out as any).to;
       for (const c of this.clients.values()) {
@@ -377,7 +381,7 @@ export class Room {
     }
     if (G.over && !c.sentOver) {
       c.sentOver = true;
-      c.out.push({ t: 'over', winner: G.over.winner, reason: G.over.reason, roles: G.players.map((q) => q.role), stats: G.stats, day: G.dayNum });
+      c.out.push({ t: 'over', winner: G.over.winner, reason: G.over.reason, roles: G.players.map((q) => q.role), stats: G.stats, day: G.dayNum, story: this.story });
     }
   }
 

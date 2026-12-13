@@ -72,7 +72,15 @@ export type ServerMsg =
   | { t: 'know'; knows: Record<number, string>; saw: Record<number, boolean>; dead: number[] }
   | { t: 'council'; c: { votes: Record<number, number>; resolved: boolean; result: number | null; counts?: Record<number, number>; none?: number; bonus?: Record<number, number> | null; nv?: number[] } | null }
   | { t: 'fix'; x: number; z: number }
-  | { t: 'over'; winner: string; reason: string; roles: string[]; stats: { kills: number; executed: number }; day: number };
+  | { t: 'over'; winner: string; reason: string; roles: string[]; stats: { kills: number; executed: number }; day: number; story?: GameStory };
+
+/** ce qui s'est passé pendant la partie, envoyé à la fin pour l'écran de fin (frise, votes, titres) */
+export interface GameStory {
+  /** morts dans l'ordre : joueur, jour, phase, cause (night, murder, other, vote, hunter), tueur (-1 si aucun) */
+  deaths: { id: number; day: number; ph: string; cause: string; by: number }[];
+  /** chaque Conseil : jour, condamné (-1 : personne), votes [votant, cible (-1 : personne)], voix du Crieur */
+  councils: { day: number; result: number; votes: [number, number][]; bonus?: Record<number, number> | null }[];
+}
 
 export const FLAG = { MOVE: 1, SPRINT: 2, SWIM: 4, ROLL: 8, SWING: 16, GATHER_LOW: 32, GATHER_TREE: 64, GATHER_ORE: 128, HOWL: 256, EAT: 512 } as const;
 export const AFLAG = { MOVE: 1, WIND: 2, LEAP: 4, ATK: 8, CHASE: 16 } as const;

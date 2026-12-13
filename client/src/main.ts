@@ -8,6 +8,7 @@ import './render';
 import './play';
 import './tips';
 import './ui';
+import { SettingsUI } from './settings';
 import { LocalHost } from './host';
 import { LobbyUI } from './lobby';
 import { initPwa, keepAwake } from './pwa';
@@ -108,6 +109,7 @@ import { initPwa, keepAwake } from './pwa';
   function boot() {
     var canvas = document.getElementById('c');
     Render.init(canvas);
+    SettingsUI.apply();
     window.addEventListener('resize', function () { Render.resize(); UI.onResize(); });
     UI.init({
       start: startSolo, menu: toMenu,

@@ -37,8 +37,18 @@ import '../../core/index';
     camera.aspect = w / h; camera.updateProjectionMatrix();
   };
   Render.draw = function () { renderer.render(scene, camera); };
+  // qualité graphique choisie dans les réglages : auto (adaptative), low, mid, high
+  var quality = 'auto';
+  Render.setQuality = function (q) {
+    quality = q || 'auto';
+    if (!renderer) return;
+    var dpr = window.devicePixelRatio || 1;
+    pr = quality === 'low' ? 0.7 : quality === 'mid' ? Math.min(dpr, 1) : Math.min(dpr, 1.75);
+    renderer.setPixelRatio(pr); Render.resize(); slowT = 0;
+  };
   // qualité adaptative : si l'appareil peine, on réduit la résolution de rendu
   Render.perf = function (dt) {
+    if (quality !== 'auto') return;
     if (dt > 0.045) { slowT += dt; fastT = 0; } else { fastT += dt; if (fastT > 2) slowT = 0; }
     if (slowT > 3 && pr > 0.7) { pr = Math.max(0.7, pr - 0.25); renderer.setPixelRatio(pr); Render.resize(); slowT = 0; }
   };

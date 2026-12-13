@@ -49,6 +49,30 @@ export function levelOf(cfg: unknown): Level {
   return (v === 0 || v === 1 ? v : 2) as Level;
 }
 
+/** niveau voulu par la configuration pour une clé donnée (botLevelAlly, botLevelFoe), ou null si absent */
+function levelKey(cfg: unknown, key: string): Level | null {
+  const raw = (cfg as Record<string, unknown> | undefined)?.[key];
+  if (raw === undefined || raw === null || raw === '') return null;
+  const v = Number(raw);
+  return v === 0 || v === 1 || v === 2 ? v as Level : null;
+}
+
+/** Niveau d'un bot. Par défaut celui de la partie (botLevel). Si la configuration donne botLevelAlly / botLevelFoe
+ *  et que les humains sont tous du même camp (partie solo, ou plusieurs joueurs du même camp), les bots de ce camp
+ *  prennent botLevelAlly et ceux d'en face botLevelFoe : la difficulté devient celle du joueur, pas celle des bots.
+ *  focusCamp : le camp du ou des joueurs (null si aucun ou si les humains sont dans des camps différents). */
+export function botLevel(cfg: unknown, focusCamp: string | null, camp: string): Level {
+  const base = levelOf(cfg);
+  if (!focusCamp) return base;
+  return levelKey(cfg, camp === focusCamp ? 'botLevelAlly' : 'botLevelFoe') ?? base;
+}
+
+/** camp commun des humains de la partie, ou null */
+export function humanCamp(G: Game): string | null {
+  const camps = new Set(G.players.filter((p) => p.human).map((p) => p.camp));
+  return camps.size === 1 ? [...camps][0] : null;
+}
+
 /** adresse d'un niveau pour n joueurs : interpolation linéaire dans la table du niveau */
 export function skillFor(level: Level, n: number): number {
   const pts = Object.entries(DEFS[level].skill).map(([k, v]) => [Number(k), v]).sort((a, b) => a[0] - b[0]);
@@ -71,8 +95,10 @@ export function levelCfg(level: Level, n: number): LevelCfg {
   };
 }
 
-/** réglages du niveau de cette partie */
-export function gameLevel(G: Game): LevelCfg { return levelCfg(levelOf(G.cfg), G.players.length); }
+/** réglages du niveau de cette partie (pour un camp donné quand les niveaux diffèrent selon le camp) */
+export function gameLevel(G: Game, camp?: string, focusCamp: string | null = humanCamp(G)): LevelCfg {
+  return levelCfg(camp ? botLevel(G.cfg, focusCamp, camp) : levelOf(G.cfg), G.players.length);
+}
 
 /** tire la personnalité d'un bot, une fois pour toute la partie */
 export function makeMind(G: Game, id: number, level: Level): Mind {

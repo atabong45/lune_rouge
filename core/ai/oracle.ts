@@ -26,7 +26,7 @@ export class Oracle {
   private checks = new Map<string, number>();
   readonly uses: Record<AdvantageCode, number> = { A1: 0, A2: 0, A3: 0, A4: 0, A5: 0, A6: 0, A7: 0 };
 
-  constructor(private G: Game, readonly adv: Advantages) {}
+  constructor(private G: Game, readonly adv: Advantages, private a5Of: (botId: number) => number = () => gameLevel(G).a5) {}
 
   enabled(code: AdvantageCode): boolean { return !!this.adv[code]; }
   /** flux de hasard propre aux décisions d'un bot (pas un avantage : juste son « humeur ») */
@@ -108,7 +108,7 @@ export class Oracle {
     if (!z) return 1;
     const cc = aiCfg.claimCheck, dk = botId + ':' + G.dayNum;
     if ((this.checks.get(dk) || 0) >= cc.perDay) return 1;
-    if (!stream(G, botId, SALT.oracle).chance(gameLevel(G).a5)) return 1;
+    if (!stream(G, botId, SALT.oracle).chance(this.a5Of(botId))) return 1;
     this.checks.set(dk, (this.checks.get(dk) || 0) + 1);
     this.uses.A5++;
     let tot = 0; for (const [, c] of z) tot += c;

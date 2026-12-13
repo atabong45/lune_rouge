@@ -11,7 +11,7 @@ export interface Cfg {
   dayLen: number; day1Len: number; nightLen: number; councilLen: number; assemblyLen: number;
   cycleLimit: number; foodHeal: number; botFood: number; fillBots: number; botTarget: number;
   /** IA des bots : avantages (0/1) et niveau (0 Facile, 1 Normal, 2 Difficile) */
-  advA2?: number; advA3?: number; advA4?: number; advA5?: number; advA6?: number; botLevel?: number;
+  advA2?: number; advA3?: number; advA4?: number; advA5?: number; advA6?: number; botLevel?: number; botLevelAlly?: number; botLevelFoe?: number;
   /** rôles : 0 composition auto, 1 libre (cases role_<id>) ; ce qui est révélé à la mort : 0 rien, 1 camp, 2 rôle */
   roleMode?: number; revealOnDeath?: number;
   [k: `role_${string}`]: number;

@@ -208,6 +208,16 @@
       0,
       2
     ],
+    "botLevelAlly": [
+      -1,
+      -1,
+      2
+    ],
+    "botLevelFoe": [
+      -1,
+      -1,
+      2
+    ],
     "roleMode": [
       0,
       0,

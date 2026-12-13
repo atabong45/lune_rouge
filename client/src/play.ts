@@ -70,7 +70,7 @@ import './render';
     if (m.t === 'council') { G.council = m.c; return; }
     if (m.t === 'fix') { me.x = m.x; me.z = m.z; return; }
     if (m.t === 'over') {
-      G.over = { winner: m.winner, reason: m.reason }; G.stats = m.stats; G.dayNum = m.day;
+      G.over = { winner: m.winner, reason: m.reason }; G.stats = m.stats; G.dayNum = m.day; G.story = m.story || null;
       m.roles.forEach(function (r, i) { G.players[i].role = r; G.players[i].camp = D.ROLES[r].camp; });
       if (LR.UI) LR.UI.onOver();
     }
@@ -594,7 +594,8 @@ import './render';
   }
 
   // ---------- Caméra / ambiance ----------
-  P.look = function (dx, dy) { cam.yaw -= dx * 0.0062; cam.pitch = clamp(cam.pitch + dy * 0.005, -0.1, 1.35); };
+  P.camSens = 1;
+  P.look = function (dx, dy) { var k = P.camSens || 1; cam.yaw -= dx * 0.0062 * k; cam.pitch = clamp(cam.pitch + dy * 0.005 * k, -0.1, 1.35); };
   P.zoom = function (d) { cam.dist = clamp(cam.dist + d, 3.5, 16); };
   function viewPos() {
     if (!rt) return { x: 0, y: 0, z: 0 };
@@ -672,7 +673,7 @@ import './render';
     var vp = viewPos();
     Render.tick(dt, G.time, rt, vp.x, vp.y, vp.z);
     ambAcc += dt;
-    if (ambAcc > 0.2) { Sfx.ambient(ambAcc, { night: P.hud.night, biome: P.hud.bio, brume: !!zone.brume, fire: P.hud.near && (P.hud.near.fire || P.hud.near.forge), active: mode() !== 'menu' && mode() !== 'end' }); ambAcc = 0; }
+    if (ambAcc > 0.2) { Sfx.ambient(ambAcc, { night: P.hud.night, biome: P.hud.bio, brume: !!zone.brume, fire: P.hud.near && (P.hud.near.fire || P.hud.near.forge), active: mode() !== 'menu' && mode() !== 'end', ph: G.phase, soon: G.phase === 'day' && G.phaseT < 60 }); ambAcc = 0; }
   };
   P.stop = function () { if (rt) Render.disposeZone(rt); rt = null; G = null; LR.G = null; ents = null; host = null; pendingZone = null; FX.setAmbient(''); };
   // écran de révélation du rôle : la caméra tourne doucement autour du joueur

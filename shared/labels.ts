@@ -9,6 +9,8 @@ export const RULE_LABELS: Record<string, string> = {
   advA2: 'Avantage bots : savent qui est dans leur zone (0/1)', advA3: 'Avantage bots : flair des loups (0/1)',
   advA4: 'Avantage bots : intuition des villageois (0/1)', advA5: 'Avantage bots : vérifient parfois les alibis (0/1)', advA6: 'Avantage bots : entendent les cris de la nuit (0/1)',
   botLevel: 'Niveau des bots : 0 Facile, 1 Normal, 2 Difficile',
+  botLevelAlly: 'Niveau des bots du camp des joueurs (si tous sont du même camp ; −1 : comme ci-dessus)',
+  botLevelFoe: 'Niveau des bots du camp d\'en face (même condition ; −1 : comme ci-dessus)',
   roleMode: 'Composition des rôles : 0 auto, 1 libre (cases ci-dessous)', revealOnDeath: 'Révélé à la mort : 0 rien, 1 le camp, 2 le rôle'
 };
 // une case par rôle spécial, lue seulement en composition libre

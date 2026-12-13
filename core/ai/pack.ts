@@ -26,7 +26,7 @@ export class Pack {
 
   /** coordination de la meute selon le niveau de la partie (mind.ts) : 0 aucune, 1 bouc émissaire, 2 tout */
   readonly level: number;
-  constructor(private ctl: AIController) { this.level = gameLevel(ctl.G).pack; }
+  constructor(private ctl: AIController) { this.level = gameLevel(ctl.G, 'loups', ctl.focusCamp).pack; }
 
   private get G() { return this.ctl.G; }
   /** les loups vivants (bots ou humain) */
