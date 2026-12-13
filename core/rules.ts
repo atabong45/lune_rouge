@@ -364,11 +364,13 @@ import './world';
     if (b.role === 'voyante' && !b.claimed && glob) {
       var wolf = null;
       for (i = 0; i < others.length; i++) if (b.knows[others[i].id] === 'loup') { wolf = others[i]; break; }
+      if (wolf && G.hooks.aiSeerReveal && !G.hooks.aiSeerReveal(b.id, wolf.id)) wolf = null;     // l'IA garde sa vision pour plus tard
       if (wolf) {
         b.claimed = true; G.claims[b.id] = true;
         G.say(b.id, '🔮 Je suis la Voyante ! J\'ai vu que ' + wolf.name + ' est un loup-garou !', 'claim');
         al.forEach(function (v) { if (!v.human && v.camp !== 'loups' && v.id !== b.id && G.rng() < 0.7) addSus(v, wolf.id, 8); });
         perceiveAll(G, al, { kind: 'seerClaim', speaker: b.id, target: wolf.id, camp: 'loups' }, b.id);
+        if (G.hooks.aiSeerClaimed) { G.hooks.aiSeerClaimed(b.id, wolf.id); return; }     // la meute répond (core/ai : contre-déclaration)
         var cc = false;
         al.forEach(function (w) {
           if (w.camp === 'loups' && !w.human && !cc && G.rng() < 0.6) {
@@ -412,7 +414,12 @@ import './world';
   function startCouncil(G) {
     G.phase = 'council'; G.phaseT = G.cfg.councilLen; G.fights = [];
     var votes = {}, sched = {};
-    alive(G).forEach(function (p) { if (!p.human) sched[p.id] = G.rng.range(6, Math.max(8, G.cfg.councilLen - 8)); });
+    alive(G).forEach(function (p) {
+      if (p.human) return;
+      var hi = Math.max(8, G.cfg.councilLen - 8), f = G.hooks.aiVoteAt ? G.hooks.aiVoteAt(p.id) : undefined;     // l'IA choisit quand voter
+      sched[p.id] = G.rng.range(6, hi);
+      if (f !== undefined) sched[p.id] = 6 + f * (hi - 6);
+    });
     G.council = { votes: votes, sched: sched, resolved: false, result: null, endT: 0 };
     G.say(-1, G.dayNum === 1 ? '⚖️ Premier Conseil : parlez, puis votez. Vous pouvez choisir « Personne ».' : '⚖️ Le Conseil du village est réuni. Votez pour désigner un suspect, ou « Personne ».', 'sys');
     if (G.dayDeaths.length) G.say(-1, '💀 Aujourd\'hui : ' + G.dayDeaths.map(function (d) { return nameOf(G, d.id) + ' (' + roleTxt(G.players[d.id]) + ') est mort à ' + zoneName(G, d.zone); }).join(' ; ') + '.', 'sys');
@@ -647,7 +654,8 @@ import './world';
       var wit = nonWolvesInZone(G, b.zone, t.id).length;
       if (b.form !== 'wolf') {
         ai.stalk += dt;
-        if (wit === 0 || (ai.bold && wit <= 1) || ai.stalk > 14) R.transform(G, b);
+        var mt = G.hooks.aiMayTransform ? G.hooks.aiMayTransform(b.id, wit, ai.stalk) : undefined;     // l'IA évite les témoins
+        if (mt !== undefined ? mt : (wit === 0 || (ai.bold && wit <= 1) || ai.stalk > 14)) R.transform(G, b);
         else if (ai.stalk > 9 && wit > 0) { ai.retarget = 0; }
       }
       if (b.form === 'wolf' && !hasFightAsWolf(G, b)) G.fights.push({ wolf: b.id, target: t.id, manual: false, inRange: false });

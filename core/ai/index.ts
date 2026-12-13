@@ -10,7 +10,8 @@ import { guardedPlayers, makeSenses, rawPlayers, type PublicSetup, type Senses }
 import { formatTrace, type TraceLine } from './debug/trace';
 import type { Percept, Verdict } from './percepts';
 import { Social } from './social/dialogue';
-import { chooseAccusation, chooseShot, chooseVision, chooseVote, chooseWolfAccusation, chooseWolfTarget, chooseWolfVote, nightReaction } from './decide';
+import { Pack } from './pack';
+import { chooseAccusation, chooseShot, chooseVision, chooseVote, chooseWolfAccusation, chooseWolfTarget, chooseWolfVote, nightReaction, seerShouldReveal } from './decide';
 
 export { Brain } from './brain';
 export { Oracle, ADVANTAGE_CODES, type Advantages, type AdvantageCode } from './oracle';
@@ -46,6 +47,8 @@ export class AIController {
   readonly brains = new Map<number, Brain>();
   /** dialogue : intentions de parole, rythme, réactions (étape 2) */
   readonly social: Social;
+  readonly pack: Pack;
+  private reveal = new Map<string, boolean>();
   private senses = new Map<number, Senses>();
   private setup: PublicSetup;
   private costs = new Float64Array(COST_SAMPLES);
@@ -63,6 +66,7 @@ export class AIController {
     this.oracle = new Oracle(G, adv);
     // le nombre de loups est public (affiché au salon) : on le relève une fois, ici, côté moteur
     this.setup = { wolvesTotal: G.players.filter((p) => p.role === 'loup').length };
+    this.pack = new Pack(this);
     this.social = new Social(this);
   }
 
@@ -95,15 +99,37 @@ export class AIController {
   private ctx(id: number): { b: Brain; s: Senses } { return { b: this.brainOf(id), s: this.sensesOf(id) }; }
   vote(id: number): number {
     const { b, s } = this.ctx(id), rng = this.oracle.rngOf(id);
-    return s.myRole === 'loup' ? chooseWolfVote(b, s, rng) : chooseVote(b, s, rng, this.G.cfg.cycleLimit);
+    return s.myRole === 'loup' ? chooseWolfVote(b, s, rng, this.pack) : chooseVote(b, s, rng, this.G.cfg.cycleLimit);
   }
   vision(id: number): number | undefined { const { b, s } = this.ctx(id), t = chooseVision(b, s, this.oracle.rngOf(id)); return t >= 0 ? t : undefined; }
   shot(id: number): number | undefined { const { b, s } = this.ctx(id), t = chooseShot(b, s, this.oracle.rngOf(id)); return t >= 0 ? t : undefined; }
   accuse(id: number): { target: number; basis: 'saw' | 'attack' | 'vague' } | null {
     const { b, s } = this.ctx(id);
-    return s.myRole === 'loup' ? chooseWolfAccusation(b, s, this.oracle.rngOf(id)) : chooseAccusation(b, s);
+    return s.myRole === 'loup' ? chooseWolfAccusation(b, s, this.oracle.rngOf(id), this.pack) : chooseAccusation(b, s);
   }
-  wolfTarget(id: number): { id: number; zone: number } { const { b, s } = this.ctx(id); return chooseWolfTarget(b, s, this.oracle, this.oracle.rngOf(id)); }
+  wolfTarget(id: number): { id: number; zone: number } { const { b, s } = this.ctx(id); return chooseWolfTarget(b, s, this.oracle, this.oracle.rngOf(id), this.pack); }
+  /** quand voter au Conseil (0 : tout de suite, 1 : à la fin) : les bots sûrs d'eux votent tôt et entraînent la table,
+   *  les indécis attendent ; la meute vote tôt sur son bouc émissaire (§12.6) */
+  voteAt(id: number): number {
+    const { b, s } = this.ctx(id), r = this.oracle.rngOf(id);
+    if (s.myRole === 'loup') return s.dayNum >= 2 && this.pack.scapegoat() >= 0 && r.chance(0.7) ? r.range(0, 0.3) : r.range(0.3, 1);
+    const top = b.sync(s).top(1, s.publicInfo.alive, id)[0];
+    return top && top.p >= 0.8 ? r.range(0, 0.35) : r.range(0.35, 1);
+  }
+  /** un loup se transforme-t-il devant `wit` témoins ? Sans témoin oui ; avec, seulement quand la nuit s'achève
+   *  et que la meute n'a encore tué personne (un témoin vivant le dénoncera au Conseil) */
+  mayTransform(id: number, wit: number, stalk: number): boolean {
+    if (wit === 0) return true;
+    const G = this.G, late = G.phaseT < aiCfg.pack.lateNight;
+    return late && G.nightKills === 0 && wit <= 1 && stalk > 6;
+  }
+  /** la Voyante se révèle-t-elle aujourd'hui ? décidé une fois par jour */
+  seerReveal(id: number, wolf: number): boolean {
+    const k = id + ':' + this.G.dayNum + ':' + wolf;
+    let v = this.reveal.get(k);
+    if (v === undefined) { const { b, s } = this.ctx(id); v = seerShouldReveal(b, s, this.oracle.rngOf(id), this.G.cfg.cycleLimit, wolf); this.reveal.set(k, v); }
+    return v;
+  }
   nightMove(id: number): number | undefined { const b = this.brains.get(id); if (!b || !b.pendingCry) return undefined; return nightReaction(b, this.sensesOf(id), this.oracle.rngOf(id)); }
 
   /** un pas d'IA, appelé à la fin de chaque R.step */
@@ -147,6 +173,10 @@ export function installAI(G: Game, opts: AIOptions = {}): AIController {
   G.hooks.aiNightMove = (id: number): number | undefined => ctl.nightMove(id);
   G.hooks.aiSpeak = (id: number): boolean => ctl.social.speak(id);
   G.hooks.aiHear = (id: number, text: string) => ctl.social.hear(id, text);
+  G.hooks.aiVoteAt = (id: number): number => ctl.voteAt(id);
+  G.hooks.aiMayTransform = (id: number, wit: number, stalk: number): boolean => ctl.mayTransform(id, wit, stalk);
+  G.hooks.aiSeerReveal = (id: number, wolf: number): boolean => ctl.seerReveal(id, wolf);
+  G.hooks.aiSeerClaimed = (seer: number, wolf: number): void => ctl.social.onSeerClaim(seer, wolf);
   return ctl;
 }
 export function aiOf(G: Game): AIController | undefined { return G.aiCtl; }

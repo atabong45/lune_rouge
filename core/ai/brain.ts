@@ -115,9 +115,10 @@ export class Brain {
       else if (here >= 3 && here >= 0.6 * mine) v = 'contredit';
       else if (sawElse >= 3 && sawElse >= 0.6 * mine) v = 'contredit';
     }
+    let a5 = 0;
     if (v === '?' && who !== me && oracle && oracle.enabled('A5')) {
-      const lr = oracle.claimCheck(me, who, { zone, day, night });
-      if (lr < 1) v = 'confirmé'; else if (lr > 1) v = 'contredit';
+      a5 = oracle.claimCheck(me, who, { zone, day, night });
+      if (a5 < 1) v = 'confirmé'; else if (a5 > 1) v = 'contredit';
     }
     m.noteLocClaim({ speaker, zone, period: P, t, verdict: v, who });
     const tag = (report ? 'témoignage de ' + speaker + ' sur ' + who : 'alibi de ' + speaker) + ' en zone ' + zone + ' : ' + v;
@@ -131,7 +132,7 @@ export class Brain {
       }
       return v;
     }
-    if (v === 'contredit') m.addFact({ id: 'E20:' + speaker + ':' + P, subj: speaker, lr: 4.0, cert: 0, src: -1, code: 'E20', t, day, zone });
+    if (v === 'contredit') m.addFact({ id: 'E20:' + speaker + ':' + P, subj: speaker, lr: a5 > 1 ? a5 : 4.0, cert: 0, src: -1, code: 'E20', t, day, zone });
     else if (v === 'confirmé') m.addFact({ id: 'E21:' + speaker + ':' + P, subj: speaker, lr: 0.7, cert: 0, src: -1, code: 'E21', t, day, zone });
     return v;
   }

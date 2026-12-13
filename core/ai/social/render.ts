@@ -115,6 +115,7 @@ export function render(act: SpeechAct, ctx: RenderCtx, ex: RenderExtra = {}): st
       if (act.k === 'disagree' && st === 'report' && act.about === ex.self) return F(pick(sub('disagree', 'reportMe'), ctx), o);
       return F(pick(sub(act.k, st || 'accuse'), ctx), o);
     }
+    case 'revealVision': return F(pick(sub('seer', act.camp === 'loups' ? 'wolf' : 'clear'), ctx), { t: act.target });
     case 'greet': return F(pick(g('greet'), ctx), { to: act.to });
     case 'clarify': return F(pick(g('clarify'), ctx), { to: act.to });
     case 'askInfo': return F(pick(g('noInfo'), ctx), {});

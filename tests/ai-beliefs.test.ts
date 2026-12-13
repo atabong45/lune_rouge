@@ -88,14 +88,17 @@ describe('IA : avantages A2 à A6', () => {
     }
     expect(right / n).toBeGreaterThan(0.58); expect(right / n).toBeLessThan(0.72);
   });
-  it('A5 : la vérification d\'un alibi dit vrai quand elle répond, une fois sur deux environ', () => {
-    const G = R.newGame({ seed: 2, n: 8, autoplay: true, headless: true }), ctl = installAI(G), o = ctl.oracle, sp = G.players[3];
+  it('A5 : la vérification d\'un alibi dit vrai quand elle répond, rarement et deux fois par jour au plus', () => {
+    const G = R.newGame({ seed: 2, n: 30, autoplay: true, headless: true }), ctl = installAI(G), o = ctl.oracle, sp = G.players[3];
     for (let i = 0; i < 40; i++) R.step(G, 0.25);
     const z = sp.zone, other = (z + 1) % G.world.zones.length, day = G.dayNum, night = G.phase === 'night';
-    const answers = Array.from({ length: 80 }, (_, i) => o.claimCheck(1, 3, { zone: i % 2 ? z : other, day, night }));
+    const bots = G.players.filter((p) => p.id !== 3).map((p) => p.id);
+    const answers = bots.map((b, i) => o.claimCheck(b, 3, { zone: i % 2 ? z : other, day, night }));
     const answered = answers.filter((a) => a !== 1).length;
-    expect(answered).toBeGreaterThan(20); expect(answered).toBeLessThan(60);
-    answers.forEach((a, i) => { if (a !== 1) expect(a).toBe(i % 2 ? 0.7 : 4.0); });
+    expect(answered).toBeGreaterThan(3); expect(answered).toBeLessThan(20);
+    answers.forEach((a, i) => { if (a !== 1) expect(a).toBe(i % 2 ? 0.7 : 2.5); });
+    const many = Array.from({ length: 40 }, () => o.claimCheck(bots[0], 3, { zone: z, day, night })).filter((a) => a !== 1).length;
+    expect(many).toBeLessThanOrEqual(2);                                     // au plus 2 vérifications par bot et par jour
     expect(o.claimCheck(1, 3, { zone: z, day: day + 5, night })).toBe(1);   // période inconnue : rien
   });
   it('A6 : seuls les bots des zones voisines entendent le cri', () => {

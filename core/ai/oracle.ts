@@ -21,6 +21,8 @@ export interface DeathCry { zone: number; t: number }
 
 export class Oracle {
   /** nombre d'usages de chaque avantage (affiché par la simulation et la trace) */
+  /** A5 : vérifications faites par bot et par jour */
+  private checks = new Map<string, number>();
   readonly uses: Record<AdvantageCode, number> = { A1: 0, A2: 0, A3: 0, A4: 0, A5: 0, A6: 0, A7: 0 };
 
   constructor(private G: Game, readonly adv: Advantages) {}
@@ -101,10 +103,13 @@ export class Oracle {
     if (!this.enabled('A5') || !sp) return 1;
     const z = this.truth.get(claim.day + (claim.night ? 'n' : 'd'))?.get(speaker);
     if (!z) return 1;
-    if (!stream(G, botId, SALT.oracle).chance(aiCfg.claimCheck.chance)) return 1;
+    const cc = aiCfg.claimCheck, dk = botId + ':' + G.dayNum;
+    if ((this.checks.get(dk) || 0) >= cc.perDay) return 1;
+    if (!stream(G, botId, SALT.oracle).chance(cc.chance)) return 1;
+    this.checks.set(dk, (this.checks.get(dk) || 0) + 1);
     this.uses.A5++;
     let tot = 0; for (const [, c] of z) tot += c;
-    return (z.get(claim.zone) || 0) >= 0.25 * tot ? 0.7 : 4.0;
+    return (z.get(claim.zone) || 0) >= 0.25 * tot ? 0.7 : cc.lrWrong;
   }
   /** A6 : un bot d'une zone voisine entend le cri d'une victime de la nuit */
   deathCry(botId: number, zone: number): DeathCry | null {

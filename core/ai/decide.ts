@@ -7,6 +7,7 @@ import type { Brain } from './brain';
 import type { Oracle } from './oracle';
 import type { Senses } from './senses';
 import type { Rng } from './rng';
+import type { Pack } from './pack';
 
 /** valeur de « personne » : attendre coûte de plus en plus cher quand les jours restants fondent */
 export function waitValue(dayNum: number, cycleLimit: number, wolvesAlive: number, villagersAlive: number): number {
@@ -81,13 +82,14 @@ export function chooseAccusation(brain: Brain, s: Senses): { target: number; bas
 export interface WolfTarget { id: number; zone: number }
 
 /** proie d'un loup : quelqu'un de sa zone (peu de témoins, peu équipé, voyante annoncée), sinon la meilleure zone flairée (A3) */
-export function chooseWolfTarget(brain: Brain, s: Senses, oracle: Oracle, rng: Rng): WolfTarget {
+export function chooseWolfTarget(brain: Brain, s: Senses, oracle: Oracle, rng: Rng, meute?: Pack): WolfTarget {
   const me = s.self(), pack = new Set(s.packMates);
-  const th = threats(brain, new Set([...pack, brain.id]));
+  const th = threats(brain, new Set([...pack, brain.id]), meute);
   const here = s.visiblePlayers().filter((p) => !pack.has(p.id) && p.id !== brain.id);
   if (here.length) {
     let best = -1, bestV = -1;
     for (const p of here) {
+      if (meute && (meute.spared(p.id) || (p.id === meute.scapegoat() && here.length > 1))) continue;
       const wit = here.length - 1;
       let w = 1 + (th.get(p.id) || 0) * 1.5;
       w /= (1 + wit * 1.3); w /= (1 + p.gearScore * 0.35);
@@ -95,6 +97,7 @@ export function chooseWolfTarget(brain: Brain, s: Senses, oracle: Oracle, rng: R
       if (w > bestV) { bestV = w; best = p.id; }
     }
     // un témoin survivant pourrait dire qu'il m'a vu ici : on préfère une proie seule, quitte à aller la flairer ailleurs
+    if (best < 0) { const alt = scentZone(s, oracle, rng, me.zone, true, brain); return { id: -1, zone: alt >= 0 ? alt : me.zone }; }
     if (here.length === 1) return { id: best, zone: me.zone };
     const alt = scentZone(s, oracle, rng, me.zone, true, brain);
     return alt >= 0 ? { id: -1, zone: alt } : { id: best, zone: me.zone };
@@ -141,8 +144,9 @@ export function nightReaction(brain: Brain, s: Senses, rng: Rng): number | undef
 }
 
 /** menace qu'un villageois représente pour la meute : il a accusé un loup, ou se dit voyante (information publique) */
-function threats(brain: Brain, pack: Set<number>): Map<number, number> {
+function threats(brain: Brain, pack: Set<number>, meute?: Pack): Map<number, number> {
   const th = new Map<number, number>();
+  if (meute) { const t0 = threats(brain, pack); for (const [id, v] of t0) if (!meute.spared(id)) th.set(id, v); return th; }
   for (const id of brain.exposedTo) th.set(id, 4);
   for (const x of brain.mem.said) {
     if (pack.has(x.speaker)) continue;
@@ -152,19 +156,23 @@ function threats(brain: Brain, pack: Set<number>): Map<number, number> {
   return th;
 }
 
-/** vote d'un loup : suivre la foule sur un villageois, ou détourner les voix quand un loup est menacé */
-export function chooseWolfVote(brain: Brain, s: Senses, rng: Rng): number {
+/** vote d'un loup : suivre la foule sur un villageois, pousser le bouc émissaire, détourner les voix d'un loup menacé,
+ *  ou sacrifier un coéquipier perdu d'avance pour gagner la confiance du village (§13.1) */
+export function chooseWolfVote(brain: Brain, s: Senses, rng: Rng, meute?: Pack): number {
   const pack = new Set(s.packMates); pack.add(brain.id);
   const today = brain.mem.votes.get(s.dayNum), count = new Map<number, number>();
   if (today) for (const [, tg] of today) count.set(tg, (count.get(tg) || 0) + 1);
-  const th = threats(brain, pack), pubAcc = new Map<number, number>();
+  const th = threats(brain, pack, meute), pubAcc = new Map<number, number>();
   for (const x of brain.mem.said) if (x.kind === 'accuse' && x.day === s.dayNum) pubAcc.set(x.target, (pubAcc.get(x.target) || 0) + 1);
   let packLead = 0, villLead = 0;
   for (const [tg, c] of count) { if (pack.has(tg)) packLead = Math.max(packLead, c); else villLead = Math.max(villLead, c); }
+  // un coéquipier sera exécuté quoi qu'il arrive : on vote avec le village
+  if (meute) for (const m of s.packMates) if (s.publicInfo.alive.includes(m) && meute.doomed(m, count, s.publicInfo.alive.length) && rng.chance(0.75)) return m;
+  const sg = meute ? meute.scapegoat() : -1;
   let best = -1, bestV = 0;
   for (const j of s.publicInfo.alive) {
     if (pack.has(j)) continue;
-    const v = (count.get(j) || 0) * 1.2 + (pubAcc.get(j) || 0) * 0.6 + (th.get(j) || 0) + rng.range(0, 0.8);
+    const v = (count.get(j) || 0) * 1.2 + (pubAcc.get(j) || 0) * 0.6 + (th.get(j) || 0) + (j === sg ? 1.5 : 0) + rng.range(0, 0.8);
     if (v > bestV) { bestV = v; best = j; }
   }
   // premier jour sans piste : comme les autres, on attend
@@ -174,17 +182,31 @@ export function chooseWolfVote(brain: Brain, s: Senses, rng: Rng): number {
   return -1;
 }
 
-/** accusation d'un loup : détourner les soupçons vers un villageois déjà visé, ou vers celui qui accuse la meute */
-export function chooseWolfAccusation(brain: Brain, s: Senses, rng: Rng): { target: number; basis: 'saw' | 'attack' | 'vague' } | null {
+/** accusation d'un loup : le bouc émissaire de la meute, un villageois déjà visé, ou celui qui accuse la meute */
+export function chooseWolfAccusation(brain: Brain, s: Senses, rng: Rng, meute?: Pack): { target: number; basis: 'saw' | 'attack' | 'vague' } | null {
   if (s.dayNum <= 1) return null;
   const pack = new Set(s.packMates); pack.add(brain.id);
-  const th = threats(brain, pack), pubAcc = new Map<number, number>();
+  const th = threats(brain, pack, meute), pubAcc = new Map<number, number>();
   for (const x of brain.mem.said) if (x.kind === 'accuse' && !pack.has(x.target)) pubAcc.set(x.target, (pubAcc.get(x.target) || 0) + 1);
+  const sg = meute ? meute.scapegoat() : -1;
   let best = -1, bestV = 0;
   for (const j of s.publicInfo.alive) {
     if (pack.has(j)) continue;
-    const v = (th.get(j) || 0) + (pubAcc.get(j) || 0) * 0.5 + rng.range(0, 1);
+    const v = (th.get(j) || 0) + (pubAcc.get(j) || 0) * 0.5 + (j === sg ? 2 : 0) + rng.range(0, 1);
     if (v > bestV) { bestV = v; best = j; }
   }
   return best >= 0 ? { target: best, basis: 'vague' } : null;
+}
+
+/** la Voyante qui a trouvé un loup se révèle-t-elle (§13.2) ? Se révéler pèse lourd au vote mais fait d'elle la proie
+ *  de la nuit : elle le fait quand le vote peut aboutir, quand on la soupçonne, ou quand le temps presse ;
+ *  sinon elle oriente le village sans se dévoiler. */
+export function seerShouldReveal(brain: Brain, s: Senses, rng: Rng, cycleLimit: number, wolf: number): boolean {
+  const b = brain.sync(s), cf = aiCfg.seer;
+  const daysLeft = cycleLimit - s.dayNum;
+  if (daysLeft <= cf.lateDays) return true;
+  if (b.pub[brain.id] >= 1) return true;                       // on m'accuse : je sors ma vision
+  if (b.pub[wolf] >= 1) return rng.chance(cf.supportChance);   // d'autres le soupçonnent déjà : ma voix fait basculer
+  if (s.publicInfo.alive.length <= 5) return true;
+  return rng.chance(s.dayNum >= 3 ? cf.lateChance : cf.earlyChance);
 }

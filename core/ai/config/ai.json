@@ -28,7 +28,23 @@
     "lrMax": 1.25
   },
   "claimCheck": {
-    "chance": 0.5
+    "chance": 0.35,
+    "perDay": 2,
+    "lrWrong": 2.5
+  },
+  "seer": {
+    "lateDays": 2,
+    "supportChance": 0.8,
+    "earlyChance": 0.25,
+    "lateChance": 0.6
+  },
+  "pack": {
+    "counterChance": 0.65,
+    "fakeVisionChance": 0.5,
+    "frameChance": 0.6,
+    "coverChance": 0.7,
+    "lateNight": 25,
+    "attackLie": 0.5
   },
   "vote": {
     "loss": 0.9,

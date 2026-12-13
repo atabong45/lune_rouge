@@ -37,6 +37,7 @@ export class Beliefs {
     const { n, L, cert, cred, pub } = this;
     L.fill(0); cert.fill(0); pub.fill(0); cred.fill(0.5);
     for (const [id, camp] of mem.revealed) cert[id] = camp === 'loups' ? 1 : -1;
+    for (const s of mem.said) if (s.kind === 'accuse') pub[s.target] += 1; else if (s.kind === 'vouch') pub[s.target] -= 0.5;
     if (inp.selfIsWolf) {
       // un loup connaît sa meute ; les autres sont des villageois (son modèle « persona » viendra à l'étape 4)
       for (let j = 0; j < n; j++) if (!cert[j]) cert[j] = -1;
@@ -47,6 +48,10 @@ export class Beliefs {
     // crédibilité : un alibi ou un témoignage vérifié rassure, un mensonge démasqué ruine la parole de l'orateur
     for (const c of mem.locClaims) if (c.verdict === 'confirmé') cred[c.speaker] = 0.65;
     for (const c of mem.locClaims) if (c.verdict === 'contredit') cred[c.speaker] = 0.15;
+    // deux Voyantes annoncées : l'une ment, la parole de chacune vaut moins tant qu'une vision n'est pas vérifiée
+    const seers = new Set<number>();
+    for (const s of mem.said) if (s.kind === 'seer') seers.add(s.speaker);
+    if (seers.size >= 2) for (const id of seers) cred[id] = Math.min(cred[id], 0.3);
     // crédibilité des sources : visions de voyante vérifiées ou démenties par les rôles révélés
     for (const s of mem.said) {
       if (s.kind !== 'seer' || s.target < 0 || !s.camp) continue;
@@ -86,7 +91,6 @@ export class Beliefs {
       const lr = f.lr >= 1 ? 1 + (f.lr - 1) * ce : 1 - (1 - f.lr) * ce;
       L[f.subj] += Math.log(Math.max(0.05, lr));
     }
-    for (const s of mem.said) if (s.kind === 'accuse') pub[s.target] += 1; else if (s.kind === 'vouch') pub[s.target] -= 0.5;
     this.finish(inp);
   }
 

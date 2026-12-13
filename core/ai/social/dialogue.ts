@@ -28,7 +28,7 @@ interface Intent {
 }
 interface Statement { speaker: number; act: SpeechAct; t: number }
 
-export interface SocialStats { said: number; heard: number; acts: Record<string, number>; verdicts: Record<string, number> }
+export interface SocialStats { said: number; heard: number; acts: Record<string, number>; verdicts: Record<string, number>; covers: number }
 
 export class Social {
   private intents: Intent[] = [];
@@ -46,7 +46,7 @@ export class Social {
   private asked = new Map<number, number>();
   /** dernières phrases d'ambiance dites */
   private recent: string[] = [];
-  readonly stats: SocialStats = { said: 0, heard: 0, acts: {}, verdicts: {} };
+  readonly stats: SocialStats = { said: 0, heard: 0, acts: {}, verdicts: {}, covers: 0 };
 
   constructor(private ctl: AIController) {}
   private get G(): Game { return this.ctl.G; }
@@ -67,6 +67,8 @@ export class Social {
   private usedSet(id: number): Set<string> { let s = this.used.get(id); if (!s) { s = new Set(); this.used.set(id, s); } return s; }
   private alive(id: number): boolean { const p = this.G.players[id]; return !!p && p.alive; }
   private isWolf(id: number): boolean { return this.ctl.sensesOf(id).myRole === 'loup'; }
+  private get pack() { return this.ctl.pack; }
+  private packOf(a: number, b: number): boolean { return a !== b && this.isWolf(a) && this.ctl.sensesOf(a).packMates.includes(b); }
 
   /** ajoute une intention ; délai de réaction humain (1,5 à 4 s, un peu plus pour une longue phrase) */
   private want(bot: number, acts: SpeechAct[], prio: number, topic: string, o: { delay?: number; s?: number; to?: number; canned?: Intent['canned']; len?: number } = {}): void {
@@ -140,6 +142,7 @@ export class Social {
     const seer = !!G.claims[speaker];
     for (const a of acts) {
       this.stats.acts[a.k] = (this.stats.acts[a.k] || 0) + 1;
+      if (a.k === 'agree' && a.stance === 'claim' && a.about !== speaker && this.packOf(speaker, a.about)) this.stats.covers++;
       switch (a.k) {
         case 'accuse': {
           if (seer && sp.human) all({ kind: 'seerClaim', speaker, target: a.target, camp: 'loups' });
@@ -154,11 +157,17 @@ export class Social {
           if (a.target !== speaker) { all({ kind: 'vouch', speaker, target: a.target }); this.last.set(pl, { speaker, act: a, t: G.time }); this.reactDefend(speaker, a.target, L); }
           break;
         case 'claimRole':
-          if (a.role === 'voyante') { all({ kind: 'seerClaim', speaker, target: -1, camp: '' }); this.one(L, speaker, 'role.seer', 3, 'r1:seer:' + speaker); }
+          if (a.role === 'voyante') {
+            const twice = Object.keys(G.claims).some((k) => +k !== speaker && G.claims[+k]);
+            if (!sp.human) G.claims[speaker] = true;
+            all({ kind: 'seerClaim', speaker, target: -1, camp: '' });
+            this.one(L.filter((p) => !this.isWolf(p.id)), speaker, twice ? 'role.twoSeers' : 'role.seer', 3, 'r1:seer:' + speaker);
+          }
           else if (a.role === 'loup') { all({ kind: 'confess', speaker }); this.one(L, speaker, 'role.confess', 6, 'r1:conf:' + speaker); }
           else if (sp.human && this.rng(speaker).chance(0.4)) this.one(L, speaker, 'role.doubt', 2, 'r1:role:' + speaker);
           break;
         case 'revealVision':
+          if (!sp.human) G.claims[speaker] = true;
           all({ kind: 'seerClaim', speaker, target: a.target, camp: a.camp });
           if (a.camp === 'loups') { this.last.set(pl, { speaker, act: { k: 'accuse', target: a.target, basis: 'saw', evidence: [], strength: 1 }, t: G.time }); this.reactAccuse(speaker, a.target, 'saw', L); }
           break;
@@ -171,6 +180,12 @@ export class Social {
             this.count(r);
             if (r === 'contredit') this.want(id, [{ k: 'disagree', with: speaker, about: speaker, stance: 'claim', zone: a.zone, when: a.when }], this.isWolf(id) ? 4 : 7, 'r:claim:' + speaker, { s: speaker });
             else if (r === 'confirmé' && !this.isWolf(id)) this.want(id, [{ k: 'agree', with: speaker, about: speaker, stance: 'claim', zone: a.zone, when: a.when }], 3.5, 'r1:claimok:' + speaker, { s: speaker });
+          }
+          // un coéquipier couvre l'alibi (inventé ou non) : « c'est vrai, il était avec moi »
+          for (const p of L) {
+            if (!this.packOf(p.id, speaker) || !this.rng(p.id).chance(aiCfg.pack.coverChance)) continue;
+            const pk = periodKey(P.day, P.night), mine = this.alibis.get(p.id + ':' + pk) ?? this.ctl.brainOf(p.id).mem.mainZone(pk, p.id).zone;
+            if (mine === a.zone || this.pack.lieZone(pk) === a.zone) this.want(p.id, [{ k: 'agree', with: speaker, about: speaker, stance: 'claim', zone: a.zone, when: a.when }], 5, 'r1:cover:' + speaker, { s: speaker });
           }
           break;
         }
@@ -212,6 +227,7 @@ export class Social {
           const pos = a.k === 'agree';
           if (stance === 'accuse') all(pos ? { kind: 'accuse', speaker, target: about, basis: 'vague' } : { kind: 'vouch', speaker, target: about });
           else if (stance === 'defend') all(pos ? { kind: 'vouch', speaker, target: about } : { kind: 'accuse', speaker, target: about, basis: 'vague' });
+          else if (stance === 'claim' && pos && about !== speaker) all({ kind: 'vouch', speaker, target: about });
           else if (!pos && w !== speaker) all({ kind: 'accuse', speaker, target: w, basis: 'vague' });
           break;
         }
@@ -265,9 +281,10 @@ export class Social {
       if (p.id === target) continue;
       const B = this.ctl.brainOf(p.id), b = B.sync(this.ctl.sensesOf(p.id)), P = b.p[target];
       if (this.isWolf(p.id)) {
-        const pack = this.ctl.sensesOf(p.id).packMates.includes(target), r = this.rng(p.id);
-        if (pack && r.chance(0.3)) this.want(p.id, [{ k: 'disagree', with: speaker, about: target, stance: 'accuse' }], 3.5, 'r:acc:' + speaker + ':' + target, { s: speaker });
-        else if (!pack && r.chance(0.35)) this.want(p.id, [{ k: 'agree', with: speaker, about: target, stance: 'accuse' }], 2.5, 'r:acc:' + speaker + ':' + target, { s: speaker });
+        // un loup ne défend pas trop visiblement un coéquipier déjà très soupçonné ; il appuie le bouc émissaire
+        const pack = this.ctl.sensesOf(p.id).packMates.includes(target), r = this.rng(p.id), hot = b.pub[target] >= 2.5;
+        if (pack && !hot && r.chance(0.3)) this.want(p.id, [{ k: 'disagree', with: speaker, about: target, stance: 'accuse' }], 3.5, 'r:acc:' + speaker + ':' + target, { s: speaker });
+        else if (!pack && r.chance(target === this.pack.scapegoat() ? 0.6 : 0.3)) this.want(p.id, [{ k: 'agree', with: speaker, about: target, stance: 'accuse' }], 2.5, 'r:acc:' + speaker + ':' + target, { s: speaker });
         continue;
       }
       const ex = evidenceFor(B, target), ev = evidenceAgainst(B, target).find((e) => e.code !== 'R' && e.w >= Math.log(1.8));
@@ -304,11 +321,14 @@ export class Social {
       if (risky) {
         const sc = B.scent.get(P.day), r = this.rng(id);
         const cand = [...new Set([zone, ...(myZones ? myZones.keys() : [])].flatMap((z) => G.world.zones[z].neighbors as number[]))].filter((z) => !deaths.has(z));
-        if (cand.length) {
+        const pk = periodKey(P.day, true), shared = this.pack.lieZone(pk);
+        if (shared !== undefined && !deaths.has(shared)) zone = shared;
+        else if (cand.length) {
           cand.sort((a, b) => (sc?.get(a) ?? 1.5) - (sc?.get(b) ?? 1.5) || a - b);
           const quiet = cand.filter((z) => (sc?.get(z) ?? 1.5) === (sc?.get(cand[0]) ?? 1.5));
           zone = r.pick(quiet);
         } else zone = 0;
+        this.pack.setLie(pk, zone);
       }
     }
     this.alibis.set(key, zone);
@@ -330,6 +350,14 @@ export class Social {
     if (this.planAccusation(id, 0)) return true;
     const s = this.ctl.sensesOf(id), wolf = s.myRole === 'loup';
     const glob = G.phase === 'council';
+    // la fausse Voyante annonce chaque jour une « vision » : le bouc émissaire, ou un coéquipier blanchi
+    if (wolf && glob && this.pack.counterClaimer === id && day > this.pack.counterDay && !said.has('vision:' + day) && r.chance(aiCfg.pack.fakeVisionChance)) {
+      said.add('vision:' + day);
+      const sg = this.pack.scapegoat(), mates = s.packMates.filter((m) => this.alive(m));
+      const clear = mates.length && r.chance(0.35);
+      const t = clear ? r.pick(mates) : sg;
+      if (t >= 0) { this.want(id, [{ k: 'revealVision', target: t, camp: clear ? 'village' : 'loups' }], 8, 'vision:' + id, { delay: r.range(0.5, 2) }); return true; }
+    }
     // demander à un suspect où il était cette nuit
     if (day > 1 && r.chance(wolf ? sc.askChance * 0.5 : sc.askChance)) {
       const B = this.ctl.brainOf(id), b = B.sync(s), prior = s.publicInfo.wolvesTotal / Math.max(1, s.publicInfo.playersTotal);
@@ -342,7 +370,7 @@ export class Social {
       }
     }
     // donner son alibi de lui-même, le lendemain d'une nuit meurtrière
-    if (day > 1 && glob && !said.has('alibi:' + day) && r.chance(sc.alibiChance)) {
+    if (day > 1 && glob && !said.has('alibi:' + day) && r.chance(wolf ? sc.alibiChance * 0.3 : sc.alibiChance)) {
       const a = this.alibi(id, 'lastNight');
       if (a && !said.has('gave:' + this.phaseKey)) { said.add('alibi:' + day); said.add('gave:' + this.phaseKey); this.want(id, [a], 3, 'alibi:' + id, { delay: r.range(0.5, 2) }); return true; }
     }
@@ -352,18 +380,46 @@ export class Social {
   /** accusation argumentée, si le bot est assez sûr et ne l'a pas déjà dite aujourd'hui */
   private planAccusation(id: number, bonus: number): boolean {
     const G = this.G, s = this.ctl.sensesOf(id), B = this.ctl.brainOf(id), wolf = s.myRole === 'loup', r = this.rng(id);
-    const acc = wolf ? chooseWolfAccusation(B, s, r) : chooseAccusation(B, s);
+    const acc = wolf ? chooseWolfAccusation(B, s, r, this.pack) : chooseAccusation(B, s);
     if (!acc || !this.alive(acc.target)) return false;
     const key = 'acc:' + acc.target + ':' + G.dayNum, said = this.saidSet(id);
     if (said.has(key)) return false;
     // un loup ne cite pas un indice qui accuse… la meute
     const ev = evidenceAgainst(B, acc.target, this.usedSet(id)).filter((e) => !wolf || e.code !== 'R').slice(0, 2).filter((e, k) => k === 0 || e.w >= Math.log(1.5));
     const b = B.sync(s), P = wolf ? Math.min(0.84, 0.5 + ev.reduce((x, e) => x + e.w, 0) * 0.15) : b.p[acc.target];
-    if (wolf && r.chance(0.5) && !ev.length) return false;
+    if (wolf && acc.target !== this.pack.scapegoat() && r.chance(0.5) && !ev.length) return false;
     said.add(key);
     const basis = ev.some((e) => e.code === 'E01') ? 'saw' : ev.some((e) => e.code === 'E30' || e.code === 'E31') ? 'attack' : acc.basis;
-    this.want(id, [{ k: 'accuse', target: acc.target, basis, evidence: ev, strength: P }], 5 + 4 * P + bonus + (ev[0] && ev[0].w >= Math.log(3) ? 2 : 0), 'acc:' + id + ':' + acc.target, { delay: r.range(0.5, 2) });
+    const acts: SpeechAct[] = [];
+    // un loup invente un témoin : « j'ai vu X au Lac cette nuit », là où quelqu'un est mort
+    if (wolf && acc.target === this.pack.scapegoat() && r.chance(aiCfg.pack.frameChance)) {
+      const dz = B.mem.nightDeaths.filter((d) => d.day === G.dayNum - 1 && d.subj !== acc.target);
+      if (dz.length && this.pack.mayFrame(id)) acts.push({ k: 'reportSeen', who: acc.target, zone: dz[0].zone, when: 'lastNight' });
+    }
+    // le témoin inventé va jusqu'au bout : « je l'ai vu attaquer » (seul l'accusé sait que c'est faux)
+    const lie = acts.length > 0 && r.chance(aiCfg.pack.attackLie);
+    acts.push({ k: 'accuse', target: acc.target, basis: lie ? 'attack' : basis, evidence: ev, strength: acts.length ? Math.max(P, 0.75) : P });
+    this.want(id, acts, 5 + 4 * P + bonus + (ev[0] && ev[0].w >= Math.log(3) ? 2 : 0), 'acc:' + id + ':' + acc.target, { delay: r.range(0.5, 2) });
     return true;
+  }
+
+  // ---------- la Voyante s'est révélée ----------
+  /** une Voyante (bot) vient d'annoncer que `target` est un loup : la meute répond. Une fois par partie, un loup
+   *  se déclare Voyante à son tour et accuse la vraie ; sinon l'accusé se défend. Dans les deux cas, le village réagit. */
+  onSeerClaim(seer: number, target: number): void {
+    const G = this.G, L = this.listeners(seer), pk = this.pack;
+    this.last.set(this.place(G.players[seer]), { speaker: seer, act: { k: 'accuse', target, basis: 'saw', evidence: [], strength: 1 }, t: G.time });
+    const wolves = L.filter((p) => this.isWolf(p.id));
+    const r = stream(G, -2, SALT.pack);
+    if (pk.counterClaimer < 0 && wolves.length && r.chance(aiCfg.pack.counterChance)) {
+      const others = wolves.filter((p) => p.id !== target);
+      const w = others.length && r.chance(0.7) ? r.pick(others) : wolves.find((p) => p.id === target) ?? wolves[0];
+      pk.counterClaimer = w.id; pk.counterDay = G.dayNum;
+      pk.spare.set(seer, G.dayNum);     // la tuer cette nuit démentirait la fausse Voyante
+      this.want(w.id, [{ k: 'claimRole', role: 'voyante' }, { k: 'revealVision', target: seer, camp: 'loups' }], 10, 'counter:' + w.id, { s: seer, delay: r.range(2, 4), canned: { path: 'seer.counter', o: { s: seer } } });
+      return;
+    }
+    this.reactAccuse(seer, target, 'saw', L);
   }
 
   // ---------- le tchat humain ----------
