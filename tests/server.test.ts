@@ -130,3 +130,18 @@ describe('administration', () => {
   });
   it('TOTP conforme à la RFC 6238 (vecteur de test SHA-1)', () => { expect(totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59000)).toBe('287082'); });
 });
+
+describe('application Android', () => {
+  it('sert assetlinks.json pour la TWA et accepte l\'origine de l\'application Capacitor quand ALLOWED_ORIGINS est utilisé', async () => {
+    expect((await fetch(base + '/.well-known/assetlinks.json')).status).toBe(404);   // non configuré : rien à prouver
+    const s2 = await startServer({ port: 0, dbFile: ':memory:', quiet: true, clientDir: '/nonexistent', origins: ['https://jeu.exemple.fr', 'https://localhost'], twa: { pkg: 'fr.lunerouge.app', sha256: ['AA:BB'] } });
+    try {
+      const url = 'http://127.0.0.1:' + s2.port;
+      const links = await (await fetch(url + '/.well-known/assetlinks.json')).json() as { target: { package_name: string; sha256_cert_fingerprints: string[] } }[];
+      expect(links[0].target).toEqual({ namespace: 'android_app', package_name: 'fr.lunerouge.app', sha256_cert_fingerprints: ['AA:BB'] });
+      const tryWs = (origin: string) => new Promise<boolean>((ok) => { const ws = new WebSocket(url.replace('http', 'ws') + '/ws', { origin }); ws.on('open', () => { ws.close(); ok(true); }); ws.on('error', () => ok(false)); });
+      expect(await tryWs('https://localhost')).toBe(true);
+      expect(await tryWs('https://pirate.exemple')).toBe(false);
+    } finally { await s2.close(); }
+  });
+});

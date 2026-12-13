@@ -15,6 +15,13 @@
 - [x] Livraison : Dockerfile, docker-compose.yml, render.yaml, DEPLOY.md, README.md, ARCHITECTURE.md, DECISIONS.md.
 - [x] Vérifié en local : npm test (25 tests), npm run lint, npm run sim (0 partie bloquée de 6 à 30 joueurs), npm run build, test e2e navigateur (solo + 2 joueurs dans un salon : déplacement vu par l'autre, tchat, coup porté, rôles jamais divulgués, coupure réseau + reconnexion) — « E2E OK, erreurs de page : aucune ».
 
+## PWA + Android (décembre 2026, branche claude/pwa-apk)
+- [x] Manifeste : `id`, `prefer_related_applications` ; service worker : nom de cache tiré de la version construite (plugin Vite), vérification de mise à jour au retour au premier plan.
+- [x] Application Android Capacitor 8 (`android/`, `capacitor.config.ts`) : jeu embarqué, paysage, plein écran immersif, écran allumé, icônes/démarrage, clé de debug commune.
+- [x] Serveur multijoueur configurable dans l'appli (écran Multijoueur → Serveur de jeu, `localStorage lr_server`), liens d'invitation vers la page web du serveur.
+- [x] `/.well-known/assetlinks.json` (variables `TWA_PACKAGE`, `TWA_SHA256`) pour la voie TWA ; test serveur.
+- [x] GitHub Actions `android.yml` : APK de test à chaque push, pre-release optionnelle, .aab signé si secrets. (L'environnement de développement n'a pas accès au SDK Android : la construction se fait sur GitHub.)
+
 ## Non vérifié (à faire par un humain)
 - Vrai téléphone (tactile, performances, plein écran, installation PWA), vrai réseau (latence réelle), audio au volume réel.
 - Déploiement réel (Render, Cloudflare, VPS) : guides écrits, jamais exécutés depuis cet environnement (pas d'accès réseau sortant).

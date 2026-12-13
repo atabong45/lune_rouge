@@ -2,6 +2,7 @@
 //  - LocalHost : la Room tourne dans le navigateur (solo, hors ligne) ;
 //  - Net : la Room tourne sur le serveur, joint par WebSocket (salons, reconnexion automatique).
 import { Room, type RoomOpts } from '../../core/room';
+import { isNativeApp } from './pwa';
 import { PROTOCOL_VERSION, validateClientMsg, type ClientMsg, type GameMsg, type ServerMsg } from '../../shared/protocol';
 
 export interface Host { readonly solo: boolean; timeScale: number; send(m: GameMsg): void; update(dt: number, running: boolean): void; close(): void }
@@ -40,12 +41,42 @@ export class Net implements Host {
   private pingT: ReturnType<typeof setInterval> | null = null;
   private lastRx = 0;
   constructor(private url: string, private name: string, private h: NetHandlers) { this.open(); }
+  /** adresse du serveur multijoueur : ?server= dans le lien, sinon celle choisie dans l'application, sinon VITE_SERVER_URL, sinon le site lui-même */
   static serverUrl(): string {
     const q = new URLSearchParams(location.search).get('server');
     const env = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SERVER_URL;
     if (q && /^wss?:\/\//.test(q)) return q;
+    let saved = ''; try { saved = localStorage.getItem('lr_server') || ''; } catch { /* stockage bloqué */ }
+    if (saved) return saved;
     if (env) return env;
+    if (isNativeApp()) return '';            // l'application Android n'a pas de « site » derrière elle : il faut une adresse
     return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+  }
+  /** « lune-rouge.onrender.com », « https://… » ou « wss://…/ws » → adresse WebSocket complète ('' si illisible) */
+  static normalizeServer(input: string): string {
+    let s = input.trim(); if (!s) return '';
+    if (!/^[a-z]+:\/\//i.test(s)) s = 'https://' + s;
+    try {
+      const u = new URL(s.replace(/^http(s?):/i, 'ws$1:'));
+      if (!/^wss?:$/.test(u.protocol) || !u.hostname) return '';
+      if (u.pathname === '/' || u.pathname === '') u.pathname = '/ws';
+      u.hash = ''; return u.toString();
+    } catch { return ''; }
+  }
+  /** retient l'adresse choisie dans l'application ('' = revenir à l'adresse par défaut) ; renvoie l'adresse retenue */
+  static setServer(input: string): string {
+    const url = Net.normalizeServer(input);
+    try { if (url) localStorage.setItem('lr_server', url); else localStorage.removeItem('lr_server'); } catch { /* stockage bloqué */ }
+    return url;
+  }
+  /** lien d'invitation vers un salon : la page web du serveur depuis l'application, la page courante dans un navigateur */
+  static inviteLink(code: string): string {
+    if (isNativeApp()) {
+      const ws = Net.serverUrl();
+      try { const u = new URL(ws.replace(/^ws(s?):/, 'http$1:')); return u.origin + '/?salon=' + code; } catch { return code; }
+    }
+    const srv = new URLSearchParams(location.search).get('server');
+    return location.origin + location.pathname + '?salon=' + code + (srv ? '&server=' + encodeURIComponent(srv) : '');
   }
   static token(): string { try { return localStorage.getItem('lr_token') || ''; } catch { return ''; } }
   private open(): void {

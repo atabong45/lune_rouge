@@ -1,0 +1,77 @@
+# Construit l'application Android de Lune Rouge sur les machines de GitHub (le SDK Android y est déjà installé).
+# - À chaque push : APK de test (debug) à télécharger dans l'onglet Actions → l'exécution → « Artifacts ».
+# - Lancement manuel (Actions → Android → Run workflow) : on peut fixer l'adresse du serveur multijoueur,
+#   publier l'APK dans une « pre-release » GitHub (lien direct à ouvrir depuis le téléphone)
+#   et construire le paquet signé pour le Play Store (.aab) si les secrets de signature existent (voir ANDROID.md).
+name: Android
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "Serveur multijoueur figé dans l'APK (ex. wss://lune-rouge.onrender.com/ws) — vide = variable LUNE_ROUGE_SERVER_URL ou choix dans l'appli"
+        required: false
+        default: ''
+      publish:
+        description: "Publier l'APK de test dans la pre-release « apk-test » (lien de téléchargement direct)"
+        type: boolean
+        default: false
+      bundle:
+        description: "Construire aussi le .aab signé pour le Play Store (secrets ANDROID_KEYSTORE_* requis)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # uniquement pour la pre-release, sur lancement manuel
+    env:
+      VITE_SERVER_URL: ${{ inputs.server_url || vars.LUNE_ROUGE_SERVER_URL }}
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm test
+      - name: Client + projet Android
+        run: npm run android:sync
+      - name: APK de test
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk lune-rouge-test.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: lune-rouge-apk-test, path: lune-rouge-test.apk, retention-days: 30 }
+
+      - name: Publier l'APK de test (pre-release « apk-test »)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete apk-test --yes --cleanup-tag 2>/dev/null || true
+          gh release create apk-test lune-rouge-test.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Lune Rouge — APK de test" \
+            --notes "APK de test construit depuis $GITHUB_SHA. Sur le téléphone : télécharger, ouvrir, autoriser l'installation depuis cette source."
+
+      - name: Paquet Play Store signé (.aab)
+        if: github.event_name == 'workflow_dispatch' && inputs.bundle
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Secret ANDROID_KEYSTORE_BASE64 absent : voir ANDROID.md, étape « clé de publication »."; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          cd android && ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore" ./gradlew bundleRelease --no-daemon
+          cp app/build/outputs/bundle/release/app-release.aab ../lune-rouge.aab
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.bundle
+        with: { name: lune-rouge-play-store-aab, path: lune-rouge.aab, retention-days: 30 }

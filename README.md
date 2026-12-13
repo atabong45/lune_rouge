@@ -3,7 +3,7 @@
 Loup-garou + survie/craft en 3D (stickmen), pensé pour téléphone en mode paysage. Solo contre des bots hors ligne, ou multijoueur par salons : un joueur crée un salon, règle le monde, partage un lien, et lance la partie — les places vides sont tenues par des bots.
 
 - **Jouer** : `npm ci && npm run build && npm start` → http://localhost:8787 (dev : `npm run dev`).
-- **Déployer** : voir `DEPLOY.md`. **Architecture** : voir `ARCHITECTURE.md`. **Choix faits en route** : `DECISIONS.md`. **État d'avancement** : `HANDOFF.md`.
+- **Déployer** : voir `DEPLOY.md`. **Android (APK, Play Store)** : voir `ANDROID.md`. **Architecture** : voir `ARCHITECTURE.md`. **Choix faits en route** : `DECISIONS.md`. **État d'avancement** : `HANDOFF.md`.
 
 ## Les dossiers
 
@@ -14,6 +14,7 @@ shared/    protocole client <-> serveur : types des messages + validation strict
 client/    la PWA : rendu Three.js, audio synthétisé, interface, hôtes (LocalHost solo / Net en ligne), salons
 server/    serveur Node : HTTP + WebSocket, salons, SQLite (node:sqlite), admin (bcrypt + TOTP)
 tests/     vitest (noyau, Room, serveur/admin) + tests/e2e/browser.ts (vrais navigateurs)
+android/   application Android Capacitor (le client embarqué ; construite par .github/workflows/android.yml)
 tools/     sim.ts (équilibre en ligne de commande), admin-hash.ts, icons.py, zip.sh
 ```
 
