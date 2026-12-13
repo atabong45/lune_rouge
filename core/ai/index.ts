@@ -11,6 +11,7 @@ import { formatTrace, type TraceLine } from './debug/trace';
 import type { Percept, Verdict } from './percepts';
 import { Social } from './social/dialogue';
 import { Pack } from './pack';
+import { levelOf, makeMind, type Level } from './mind';
 import { chooseAccusation, chooseShot, chooseVision, chooseVote, chooseWolfAccusation, chooseWolfTarget, chooseWolfVote, nightReaction, seerShouldReveal } from './decide';
 
 export { Brain } from './brain';
@@ -40,6 +41,8 @@ export interface AIOptions {
 export interface CostStats { steps: number; p50: number; p99: number; max: number; deferred: number }
 
 const COST_SAMPLES = 4096;
+/** observations qu'un bot distrait peut manquer ; un meurtre, une mort, un loup vu ou une vision ne se manquent pas */
+const WEAK: Partial<Record<Percept['kind'], true>> = { left: true, accuse: true, vouch: true, vote: true, locClaim: true, seenReport: true };
 
 export class AIController {
   readonly scheduler: AIScheduler;
@@ -48,6 +51,8 @@ export class AIController {
   /** dialogue : intentions de parole, rythme, réactions (étape 2) */
   readonly social: Social;
   readonly pack: Pack;
+  /** niveau des bots de la partie (Facile, Normal, Difficile) */
+  readonly level: Level;
   private reveal = new Map<string, boolean>();
   private senses = new Map<number, Senses>();
   private setup: PublicSetup;
@@ -64,6 +69,7 @@ export class AIController {
     const adv = { ...(aiCfg.advantages as Advantages), ...fromCfg, ...(opts.advantages || {}) };
     for (const k of ADVANTAGE_CODES) adv[k] = !!adv[k];
     this.oracle = new Oracle(G, adv);
+    this.level = levelOf(G.cfg);
     // le nombre de loups est public (affiché au salon) : on le relève une fois, ici, côté moteur
     this.setup = { wolvesTotal: G.players.filter((p) => p.role === 'loup').length };
     this.pack = new Pack(this);
@@ -77,7 +83,7 @@ export class AIController {
   }
   brainOf(id: number): Brain {
     let b = this.brains.get(id);
-    if (!b) { b = new Brain(id, aiCfg.trace.perBot); this.brains.set(id, b); }
+    if (!b) { b = new Brain(id, aiCfg.trace.perBot); b.mind = makeMind(this.G, id, this.level); this.brains.set(id, b); }
     return b;
   }
 
@@ -85,7 +91,10 @@ export class AIController {
   percept(id: number, pc: Percept): Verdict | void {
     const p = this.G.players[id];
     if (!p || !p.alive || p.human) return;
-    return this.brainOf(id).observe(pc, { t: this.G.time, day: this.G.dayNum, night: this.G.phase === 'night', selfIsWolf: p.role === 'loup', oracle: this.oracle });
+    const B = this.brainOf(id);
+    // attention : les observations faibles (paroles, votes, départs) peuvent passer inaperçues
+    if (WEAK[pc.kind] && B.mind.L.attention < 1 && this.oracle.attentionOf(id)() >= B.mind.L.attention) return;
+    return B.observe(pc, { t: this.G.time, day: this.G.dayNum, night: this.G.phase === 'night', selfIsWolf: p.role === 'loup', oracle: this.oracle });
   }
   /** un villageois meurt la nuit : les bots des zones voisines entendent son cri (A6) */
   cry(zone: number): void {

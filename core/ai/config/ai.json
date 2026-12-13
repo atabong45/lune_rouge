@@ -80,5 +80,97 @@
     "humanHold": 1.2,
     "askChance": 0.45,
     "alibiChance": 0.3
+  },
+  "levels": [
+    {
+      "name": "Facile",
+      "skill": {
+        "6": 0
+      },
+      "pack": 0
+    },
+    {
+      "name": "Normal",
+      "skill": {
+        "6": 0.7,
+        "8": 0,
+        "12": 0.15,
+        "16": 0.25,
+        "30": 0.92
+      },
+      "pack": 2
+    },
+    {
+      "name": "Difficile",
+      "skill": {
+        "6": 1
+      },
+      "pack": 2
+    }
+  ],
+  "profiles": {
+    "prudent": {
+      "credulity": 0.35,
+      "suspicion": 0.45,
+      "sociability": 0.35,
+      "boldness": 0.25,
+      "follower": 0.5
+    },
+    "bagarreur": {
+      "credulity": 0.5,
+      "suspicion": 0.8,
+      "sociability": 0.6,
+      "boldness": 0.85,
+      "follower": 0.3
+    },
+    "bavard": {
+      "credulity": 0.65,
+      "suspicion": 0.5,
+      "sociability": 0.95,
+      "boldness": 0.55,
+      "follower": 0.6
+    },
+    "enquêteur": {
+      "credulity": 0.3,
+      "suspicion": 0.65,
+      "sociability": 0.6,
+      "boldness": 0.5,
+      "follower": 0.2
+    },
+    "solitaire": {
+      "credulity": 0.45,
+      "suspicion": 0.55,
+      "sociability": 0.15,
+      "boldness": 0.5,
+      "follower": 0.25
+    },
+    "suiveur": {
+      "credulity": 0.8,
+      "suspicion": 0.4,
+      "sociability": 0.5,
+      "boldness": 0.3,
+      "follower": 0.95
+    }
+  },
+  "traitNoise": 0.12,
+  "skill": {
+    "lo": {
+      "attention": 0.45,
+      "forget": 1.2,
+      "noise": 0.35,
+      "judge": 0,
+      "cross": 0,
+      "accuseMinP": 0.7,
+      "a5": 0.1
+    },
+    "hi": {
+      "attention": 1.0,
+      "forget": 0.0,
+      "noise": 0.05,
+      "judge": 1,
+      "cross": 1,
+      "accuseMinP": 0.55,
+      "a5": 0.35
+    }
   }
 }

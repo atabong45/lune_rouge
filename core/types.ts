@@ -10,6 +10,8 @@ export interface Cfg {
   oreCuivre: number; oreFer: number; oreDiamant: number; oreNetherite: number;
   dayLen: number; day1Len: number; nightLen: number; councilLen: number; assemblyLen: number;
   cycleLimit: number; foodHeal: number; botFood: number; fillBots: number; botTarget: number;
+  /** IA des bots : avantages (0/1) et niveau (0 Facile, 1 Normal, 2 Difficile) */
+  advA2?: number; advA3?: number; advA4?: number; advA5?: number; advA6?: number; botLevel?: number;
 }
 export type CfgInput = Partial<Record<keyof Cfg, number | boolean>>;
 

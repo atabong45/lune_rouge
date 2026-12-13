@@ -20,21 +20,22 @@ export function waitValue(dayNum: number, cycleLimit: number, wolvesAlive: numbe
 
 /** vote d'un villageois : espérance de gain (loup exécuté) contre perte (innocent exécuté), plus l'effet de groupe */
 export function chooseVote(brain: Brain, s: Senses, rng: Rng, cycleLimit: number): number {
-  const b = brain.sync(s), pub = s.publicInfo, v = aiCfg.vote, me = brain.id;
+  const b = brain.sync(s), pub = s.publicInfo, v = aiCfg.vote, me = brain.id, noise = brain.mind.L.noise;
+  const band = v.bandwagon * (0.4 + 1.2 * brain.mind.traits.follower);
   const today = brain.mem.votes.get(s.dayNum), count = new Map<number, number>();
   if (today) for (const [, tg] of today) count.set(tg, (count.get(tg) || 0) + 1);
   let wolvesAlive = 0;
   for (const j of pub.alive) wolvesAlive += b.p[j];
   // personne
-  let best = -1, bestV = waitValue(s.dayNum, cycleLimit, wolvesAlive, pub.alive.length - wolvesAlive) + rng.range(-v.noise, v.noise);
+  let best = -1, bestV = waitValue(s.dayNum, cycleLimit, wolvesAlive, pub.alive.length - wolvesAlive) + rng.range(-noise, noise);
   for (const j of pub.alive) {
     if (j === me || b.cert[j] === -1) continue;
     const P = b.p[j];
     if (P >= 0.999) return j;     // loup certain : pas d'hésitation
     let ev = P - (1 - P) * v.loss;
     const c = Math.min(3, count.get(j) || 0);
-    ev = ev >= 0 ? ev * (1 + v.bandwagon * c) : ev / (1 + v.bandwagon * c * 0.5);
-    ev += rng.range(-v.noise, v.noise);
+    ev = ev >= 0 ? ev * (1 + band * c) : ev / (1 + band * c * 0.5);
+    ev += rng.range(-noise, noise);
     if (ev > bestV) { bestV = ev; best = j; }
   }
   return best;
@@ -69,7 +70,7 @@ export function chooseAccusation(brain: Brain, s: Senses): { target: number; bas
   const b = brain.sync(s), pub = s.publicInfo, a = aiCfg.accuse;
   const prior = pub.wolvesTotal / Math.max(1, pub.playersTotal);
   const top = b.top(1, pub.alive, brain.id)[0];
-  if (!top || top.p < a.minP || top.p < a.minRatio * prior) return null;
+  if (!top || top.p < Math.max(a.minP, brain.mind.L.accuseMinP) || top.p < a.minRatio * prior) return null;
   let basis: 'saw' | 'attack' | 'vague' = 'vague';
   for (const f of brain.mem.facts.values()) {
     if (f.subj !== top.id || f.src >= 0) continue;

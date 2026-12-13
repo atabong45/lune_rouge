@@ -875,7 +875,7 @@ tools/
 | **2** | Social : actes, gabarits, analyseur du tchat, accusations argumentées, alibis demandés et donnés, tours de parole (§12.1–12.5). | Les bots parlent avec des faits réels, répondent aux humains, peuvent être convaincus. **Fait** (voir « Étape 2 : ce qui a été livré ») | 7–10 j |
 | **3** | Décision et exécution : utility + engagement (§7–9), HTN, inventaire réel et recettes, deux exécuteurs et stocks abstraits (§10), regroupement nocturne, combat (§11). Économie simplifiée hors vue (A7) et carte connue (A1). Remplace `upgradeBot`, `botMoveDay`, `dayBrawls`, `villagerNightAI`, `ZoneSim.wander`. | Les bots minent vraiment, rentrent à temps, ne lâchent pas un travail à 80 %, se groupent la nuit ; interrupteurs A1 et A7 au salon | 8–12 j |
 | **4** | Rôles avancés : meute (cible par le flair, alibis croisés, bouc émissaire, sacrifice, contre-déclaration), voyante (révélation), chasseur, votes stratégiques complets (§12.6, §13). | Les loups deviennent de vrais adversaires. **Fait en partie** (voir « Étape 4 : ce qui a été livré ») | 5–8 j |
-| **5** | Personnalités, difficultés (§14), réglage des poids par simulation (`tune.ts`), équilibrage cible 45–55 % par camp en Normal. | Choix Facile / Normal / Difficile au salon, comme préréglage des avantages | 5–7 j |
+| **5** | Personnalités, difficultés (§14), réglage des poids par simulation (`tune.ts`), équilibrage cible 45–55 % par camp en Normal. | Choix Facile / Normal / Difficile au salon, comme préréglage des avantages. **Fait** (voir « Étape 5 : ce qui a été livré ») | 5–7 j |
 
 Total : **environ 33 à 48 jours de travail** (la triche contrôlée en fait gagner environ 5, et l'étape facultative est retirée) pour les étapes 0 à 5, soit 2 à 3 mois à temps partiel. Les étapes 1 et 2 seules donnent déjà l'essentiel du « je me sens challengé » côté social ; l'étape 3 apporte le côté survie crédible.
 
@@ -948,6 +948,33 @@ Total : **environ 33 à 48 jours de travail** (la triche contrôlée en fait gag
 
   Les bots villageois sont simplement trop bons lecteurs : ils retiennent tout et ne se trompent pas de calcul. Le rééquilibrage relève de l'étape 5 (villageois imparfaits : mémoire qui s'efface, attention limitée, personnalités crédules ; niveaux Facile, Normal, Difficile) ou d'un réglage des règles (plus de loups entre 8 et 16 joueurs).
 - **Pas encore fait** : la dissuasion du Chasseur (§13.3 : les loups qui évitent un chasseur annoncé) et les rôles à venir.
+
+### Étape 5 : ce qui a été livré
+
+- `core/ai/mind.ts` : chaque bot a un **niveau** et une **personnalité**.
+- **Adresse** : un nombre entre 0 et 1 qui règle, sans aucune triche, ce qu'un bot tire de ce qu'il voit :
+  - attention : part des observations faibles remarquées (paroles, votes, départs, qui est là) : 45 % à 100 % ;
+  - oubli : un indice perd la moitié de son poids en 0,8 jour au plus bas, jamais au plus haut ;
+  - bruit de décision au vote : 0,35 à 0,05 ;
+  - recoupement des lieux (zone du meurtre, alibis, nuit passée ensemble) et jugement après coup des votes et des paroles : de rien à tout ;
+  - certitude pour accuser au Conseil : 0,7 à 0,55 ; vérification d'alibi A5 : 10 % à 35 %.
+- **Niveaux** (clé `botLevel`, 0 à 2) : Facile vaut une adresse 0 et des loups sans coordination ; Difficile vaut 1 avec toute la meute de l'étape 4. **Normal** suit une table par nombre de joueurs, réglée par simulation pour viser une partie équilibrée (adresse 0,7 à 6 joueurs, 0 à 8, 0,15 à 12, 0,25 à 16, 0,92 à 30, interpolée entre les deux), avec toute la meute.
+- **Personnalités** : six profils (prudent, bagarreur, bavard, enquêteur, solitaire, suiveur), avec un peu de bruit. Crédulité (crédit accordé à la parole des autres), méfiance (poids des indices à charge vus soi-même), sociabilité (envie de demander et de donner des alibis), audace (faux témoin des loups), suivisme (effet de groupe au vote). Le style des phrases suit le profil.
+- Interface : rangée « Niveau » (🙂 Facile, ⚖️ Normal, 😈 Difficile) dans le menu solo, mémorisée ; Facile retire aussi l'intuition et la vérification des alibis. Au salon en ligne, règle « Niveau des bots ».
+- `tests/ai-mind.test.ts` (niveaux, table, personnalités stables, meute sans coordination en Facile) ; le test de précision des votes vérifie aussi que Facile vote moins juste que Difficile.
+- Mesures (100 parties par taille, village gagne) :
+
+| Joueurs | Facile | Normal | Difficile |
+|---|---|---|---|
+| 6 | 38 % | 50 % | 58 % |
+| 8 | 58 % | 65 % | 97 % |
+| 12 | 43 % | 49 % | 94 % |
+| 16 | 33 % | 46 % | 92 % |
+| 24 | 5 % | 50 % | 89 % |
+| 30 | 1 % | 53 % | 56 % |
+
+- **Limite connue** : à 8 joueurs, le village gagne encore 65 % en Normal, même avec l'adresse la plus basse. C'est la règle qui le veut : 2 loups face à 6 joueurs, dont une Voyante et un Chasseur. Un troisième loup à 8 joueurs, ou un Chasseur seulement à partir de 10, rééquilibrerait. À 30 joueurs, la limite de 7 jours pèse lourd (Difficile ne fait que 56 %). Ces deux réglages de règles restent à décider.
+- **Pas encore fait** : la recherche automatique des poids (`tools/tune.ts`) ; la table de Normal a été réglée à la main par simulation. Les traits courage, ténacité et ambition attendent l'étape 3 (survie et économie).
 
 ### Interfaces clés (résumé)
 

@@ -8,6 +8,7 @@ import aiCfg from './config/ai.json';
 import { TraceRing } from './debug/trace';
 import { Memory, periodKey } from './memory';
 import { Beliefs } from './beliefs';
+import { levelCfg, PROFILES, type Mind } from './mind';
 
 export type BrainMode = 'observe' | 'believe';
 
@@ -41,6 +42,9 @@ export class Brain {
   }
   /** pour un loup : ceux qui l'ont vu sous sa forme de loup (il les voyait aussi) */
   readonly exposedTo = new Set<number>();
+
+  /** personnalité et niveau (mind.ts) ; par défaut, Normal et un profil moyen */
+  mind: Mind = { level: 1, L: levelCfg(1, 12), profile: 'prudent', traits: PROFILES.prudent };
 
   constructor(readonly id: number, traceSize: number) { this.trace = new TraceRing(traceSize); }
 
@@ -141,7 +145,7 @@ export class Brain {
   sync(s: Senses): Beliefs {
     const pub = s.publicInfo;
     if (!this.beliefs) this.beliefs = new Beliefs(pub.playersTotal);
-    this.beliefs.update(this.mem, { selfId: this.id, selfIsWolf: s.myRole === 'loup', n: pub.playersTotal, alive: pub.alive, wolvesTotal: pub.wolvesTotal, packMates: s.packMates });
+    this.beliefs.update(this.mem, { selfId: this.id, selfIsWolf: s.myRole === 'loup', n: pub.playersTotal, alive: pub.alive, wolvesTotal: pub.wolvesTotal, packMates: s.packMates, day: s.dayNum, mind: this.mind });
     return this.beliefs;
   }
 
@@ -168,11 +172,14 @@ export class Brain {
       this.trace.push(t, 'présences', key ? key.split(',').map((i) => names[+i]).join(', ') : 'personne');
       this.lastSeen = key;
     }
-    for (const id of here) this.mem.noteSeen(id, me.zone, t, s.dayNum, night);
+    // attention : un bot distrait ne remarque pas tout le monde à chaque coup d'œil
+    const att = this.mind.L.attention, ar = att < 1 ? oracle.attentionOf(this.id) : null;
+    const noticed = ar ? here.filter(() => ar() < att) : here;
+    for (const id of noticed) this.mem.noteSeen(id, me.zone, t, s.dayNum, night);
     // présences de la période (pour vérifier les alibis) : soi-même compris
     const P = periodKey(s.dayNum, night);
     this.mem.notePresence(P, this.id, me.zone);
-    for (const id of here) this.mem.notePresence(P, id, me.zone);
+    for (const id of noticed) this.mem.notePresence(P, id, me.zone);
     if (me.form === 'wolf') { const pack = s.packMates; for (const id of here) if (!pack.includes(id)) this.exposedTo.add(id); }
     if (night) { this.nightTicks++; for (const id of here) this.nightObs.set(id, (this.nightObs.get(id) || 0) + 1); }
     // A4 : intuition, au plus quelques fois par jour, sur les gens qu'on croise

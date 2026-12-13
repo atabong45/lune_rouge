@@ -6,6 +6,7 @@
 // A7 arrive à l'étape 3. Le hasard de l'Oracle vient du flux du bot (SALT.oracle), jamais de G.rng.
 import type { Game } from '../types';
 import aiCfg from './config/ai.json';
+import { gameLevel } from './mind';
 import { stream } from './streams';
 import { SALT } from './rng';
 
@@ -30,6 +31,8 @@ export class Oracle {
   enabled(code: AdvantageCode): boolean { return !!this.adv[code]; }
   /** flux de hasard propre aux décisions d'un bot (pas un avantage : juste son « humeur ») */
   rngOf(botId: number) { return stream(this.G, botId, SALT.brain); }
+  /** flux de l'attention (ce qu'un bot remarque ou laisse passer), séparé pour ne pas décaler les décisions */
+  attentionOf(botId: number) { return stream(this.G, botId, SALT.attention); }
 
   /** A1 : carte connue (biomes et voisins de toutes les zones) ; sans A1, seulement la zone où l'on est */
   zoneMap(botId: number): ZoneKnowledge[] {
@@ -105,7 +108,7 @@ export class Oracle {
     if (!z) return 1;
     const cc = aiCfg.claimCheck, dk = botId + ':' + G.dayNum;
     if ((this.checks.get(dk) || 0) >= cc.perDay) return 1;
-    if (!stream(G, botId, SALT.oracle).chance(cc.chance)) return 1;
+    if (!stream(G, botId, SALT.oracle).chance(gameLevel(G).a5)) return 1;
     this.checks.set(dk, (this.checks.get(dk) || 0) + 1);
     this.uses.A5++;
     let tot = 0; for (const [, c] of z) tot += c;

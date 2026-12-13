@@ -6,5 +6,6 @@ export const RULE_LABELS: Record<string, string> = {
   day1Len: 'Durée du jour 1 (s)', dayLen: 'Durée d\'un jour (s)', nightLen: 'Durée de la nuit (s)', councilLen: 'Durée du Conseil (s)', assemblyLen: 'Durée de l\'assemblée (s)',
   cycleLimit: 'Nombre de jours maximum', foodHeal: 'Soin de la nourriture (multiplicateur)', botFood: 'Les bots mangent (0/1)',
   advA2: 'Avantage bots : savent qui est dans leur zone (0/1)', advA3: 'Avantage bots : flair des loups (0/1)',
-  advA4: 'Avantage bots : intuition des villageois (0/1)', advA5: 'Avantage bots : vérifient parfois les alibis (0/1)', advA6: 'Avantage bots : entendent les cris de la nuit (0/1)'
+  advA4: 'Avantage bots : intuition des villageois (0/1)', advA5: 'Avantage bots : vérifient parfois les alibis (0/1)', advA6: 'Avantage bots : entendent les cris de la nuit (0/1)',
+  botLevel: 'Niveau des bots : 0 Facile, 1 Normal, 2 Difficile'
 };

@@ -39,7 +39,10 @@ export const SALT = {
   /** paroles : choix des phrases, délais de réaction, rythme du Conseil */
   speech: 0x3a91,
   /** meute : bouc émissaire, contre-déclaration */
-  pack: 0x6d2b
+  pack: 0x6d2b,
+  /** personnalité, puis attention (ce que le bot remarque) */
+  mind: 0x1f57,
+  attention: 0x5c83
 } as const;
 
 /** graine d'un flux : rng(seed ^ (id × 0x9e3779b1) ^ salt), comme le prévoit docs/AI_DESIGN.md §15.5 */

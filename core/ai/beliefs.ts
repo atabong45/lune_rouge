@@ -5,11 +5,17 @@
 // On recalcule tout à partir de la mémoire quand elle a changé : ça permet de revenir sur un indice
 // (une source qui se révèle menteuse perd son poids après coup) et ça reste très bon marché (N ≤ 30).
 import type { Memory } from './memory';
+import type { Mind } from './mind';
 
 export interface BeliefInput {
   selfId: number; selfIsWolf: boolean; n: number;
   alive: readonly number[]; wolvesTotal: number; packMates: readonly number[];
+  /** jour en cours (pour l'oubli) et personnalité/niveau du bot ; sans eux, raisonnement parfait */
+  day?: number; mind?: Mind;
 }
+
+/** indices de recoupement des lieux, ignorés au niveau Facile */
+const CROSS = new Set(['E10', 'E11', 'E13', 'E20', 'E21', 'E53']);
 
 const P_MIN = 0.02, P_MAX = 0.98;
 const sig = (x: number): number => 1 / (1 + Math.exp(-x));
@@ -31,11 +37,18 @@ export class Beliefs {
 
   /** remet les croyances à jour si la mémoire ou la liste des vivants a changé */
   update(mem: Memory, inp: BeliefInput): void {
-    const key = inp.alive.join(',');
+    const key = inp.alive.join(',') + '|' + (inp.day ?? 0);
     if (mem.version === this.ver && key === this.aliveKey) return;
     this.ver = mem.version; this.aliveKey = key;
     const { n, L, cert, cred, pub } = this;
-    L.fill(0); cert.fill(0); pub.fill(0); cred.fill(0.5);
+    const md = inp.mind, lv = md?.L, today = inp.day ?? 0;
+    // oubli : un indice perd la moitié de son poids tous les `memoryDays` jours
+    const half = lv && lv.memoryDays > 0 ? lv.memoryDays : 0;
+    const w = (day: number): number => (half ? Math.pow(0.5, Math.max(0, today - day) / half) : 1);
+    const cross = lv ? lv.cross : 1, judge = lv ? lv.judge : 1;
+    // méfiance : les indices à charge qu'on a vus soi-même pèsent plus ou moins lourd
+    const susp = md ? 0.7 + 0.6 * md.traits.suspicion : 1;
+    L.fill(0); cert.fill(0); pub.fill(0); cred.fill(md ? 0.3 + 0.4 * md.traits.credulity : 0.5);
     for (const [id, camp] of mem.revealed) cert[id] = camp === 'loups' ? 1 : -1;
     for (const s of mem.said) if (s.kind === 'accuse') pub[s.target] += 1; else if (s.kind === 'vouch') pub[s.target] -= 0.5;
     if (inp.selfIsWolf) {
@@ -46,8 +59,8 @@ export class Beliefs {
     }
     cert[inp.selfId] = -1;
     // crédibilité : un alibi ou un témoignage vérifié rassure, un mensonge démasqué ruine la parole de l'orateur
-    for (const c of mem.locClaims) if (c.verdict === 'confirmé') cred[c.speaker] = 0.65;
-    for (const c of mem.locClaims) if (c.verdict === 'contredit') cred[c.speaker] = 0.15;
+    if (cross >= 0.5) for (const c of mem.locClaims) if (c.verdict === 'confirmé') cred[c.speaker] = Math.max(cred[c.speaker], 0.65);
+    if (cross >= 0.5) for (const c of mem.locClaims) if (c.verdict === 'contredit') cred[c.speaker] = 0.15;
     // deux Voyantes annoncées : l'une ment, la parole de chacune vaut moins tant qu'une vision n'est pas vérifiée
     const seers = new Set<number>();
     for (const s of mem.said) if (s.kind === 'seer') seers.add(s.speaker);
@@ -62,34 +75,38 @@ export class Beliefs {
     // 1er passage : ses propres observations
     for (const f of mem.facts.values()) {
       if (f.src >= 0) continue;
+      const cw = CROSS.has(f.code) ? cross : 1;
+      if (!cw) continue;
       if (f.cert) { if (!cert[f.subj] || f.cert === 1) cert[f.subj] = f.cert; continue; }
       const lr = f.refVic !== undefined && f.lrIfWolf !== undefined && mem.revealed.get(f.refVic) === 'loups' ? f.lrIfWolf : f.lr;
-      L[f.subj] += Math.log(lr);
+      L[f.subj] += Math.log(lr) * w(f.day) * cw * (lr > 1 ? susp : 1);
     }
     // comportements jugés après coup, quand les rôles se révèlent (E40 à E44, E51, E52)
-    for (const [, m] of mem.votes) for (const [voter, target] of m) {
+    if (judge) for (const [d, m] of mem.votes) for (const [voter, target] of m) {
       const c = mem.revealed.get(target);
-      if (c) L[voter] += Math.log(c === 'village' ? 1.4 : 0.7);
+      if (c) L[voter] += Math.log(c === 'village' ? 1.4 : 0.7) * w(d) * judge;
     }
     const once = new Set<string>();
-    for (const s of mem.said) {
+    for (const s of judge ? mem.said : []) {
+      const jw = judge * w(s.day);
       const c = s.target >= 0 ? mem.revealed.get(s.target) : undefined;
       if (!c) continue;
       const k = s.kind + ':' + s.speaker + ':' + s.target;
       if (once.has(k)) continue;
       once.add(k);
-      if (s.kind === 'accuse') L[s.speaker] += Math.log(c === 'loups' ? 0.5 : 1.3);
-      else if (s.kind === 'vouch') L[s.speaker] += Math.log(c === 'loups' ? 2.5 : 0.85);
+      if (s.kind === 'accuse') L[s.speaker] += Math.log(c === 'loups' ? 0.5 : 1.3) * jw;
+      else if (s.kind === 'vouch') L[s.speaker] += Math.log(c === 'loups' ? 2.5 : 0.85) * jw;
       else if (s.kind === 'seer' && s.camp) L[s.speaker] += Math.log(c === s.camp ? 0.3 : 20);
     }
     this.finish(inp);
     // 2e passage : ce que disent les autres, pondéré par la crédibilité (et par le soupçon sur la source)
     for (const f of mem.facts.values()) {
-      if (f.src < 0) continue;
+      const cw = CROSS.has(f.code) ? cross : 1;
+      if (f.src < 0 || !cw) continue;
       const ce = cert[f.src] === 1 ? 0 : cert[f.src] === -1 ? cred[f.src] : cred[f.src] * (1 - this.p[f.src]);
       if (f.cert) { if (ce >= 0.9 && !cert[f.subj]) cert[f.subj] = f.cert; else L[f.subj] += f.cert * Math.log(1 + 19 * ce); continue; }
       const lr = f.lr >= 1 ? 1 + (f.lr - 1) * ce : 1 - (1 - f.lr) * ce;
-      L[f.subj] += Math.log(Math.max(0.05, lr));
+      L[f.subj] += Math.log(Math.max(0.05, lr)) * w(f.day) * cw;
     }
     this.finish(inp);
   }

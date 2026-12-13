@@ -31,7 +31,7 @@
 - `core/room.ts` : une partie = une `Room` (moteur `G` + `ZoneSim` par zone occupée par un humain). Autoritaire.
   Le client envoie des intentions, la Room valide ; chaque joueur a sa propre file de messages (vue filtrée).
 - `core/zonesim.ts` : simulation détaillée d'une zone (collisions, bots visibles, animaux, récolte, réapparitions).
-- `core/ai/` : IA des bots en cours de construction (`docs/AI_DESIGN.md`, plan au §16) ; `tests/ai.test.ts` vérifie l'absence de fuite d'information, `tests/ai-beliefs.test.ts` les croyances et les avantages, `tests/ai-social.test.ts` le tchat, `tests/ai-pack.test.ts` la meute (étapes 0, 1, 2 et 4 faites ; restent l'étape 3, survie et économie, et l'étape 5, difficultés et équilibrage : le village gagne encore 93 à 97 % entre 8 et 16 joueurs).
+- `core/ai/` : IA des bots en cours de construction (`docs/AI_DESIGN.md`, plan au §16) ; `tests/ai.test.ts` vérifie l'absence de fuite d'information, `tests/ai-beliefs.test.ts` les croyances et les avantages, `tests/ai-social.test.ts` le tchat, `tests/ai-pack.test.ts` la meute, `tests/ai-mind.test.ts` les niveaux et personnalités (étapes 0, 1, 2, 4 et 5 faites ; reste l'étape 3, survie et économie). En Normal, le village gagne 46 à 53 % des parties simulées, sauf 65 % à 8 joueurs (règles : 2 loups contre Voyante et Chasseur).
 - Solo = même Room, exécutée dans le navigateur (`client/src/host.ts` : LocalHost) ; multi = même protocole par WebSocket (RemoteHost).
 - Le client garde un miroir `G` (forme proche de l'ancien `G`) pour que `ui.ts` change peu.
 - Le serveur envoie le graphe des zones et le contenu de zone (arbres, minerais...) : le client ne les régénère pas (arrondis différents selon les navigateurs).

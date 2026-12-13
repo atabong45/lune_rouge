@@ -29,7 +29,7 @@ import './play';
     hooks = h || {};
     ['hud', 'hpFill', 'hpTxt', 'stFill', 'statTxt', 'phaseTxt', 'zoneTxt', 'roleChip', 'feed', 'warn', 'banner', 'toasts', 'progress', 'progFill', 'ctx',
       'bAct', 'bAtk', 'bDodge', 'bEat', 'bRole', 'bAcc', 'cTitle', 'cScope', 'cClose', 'cInput', 'cSend', 'cQuick', 'cPack', 'stBar', 'fxBar', 'bBag', 'bMap', 'bFull', 'specbar', 'specName', 'specNext', 'specFast', 'stick', 'knob', 'vig', 'fade',
-      'bag', 'bagClose', 'forgeTag', 'colEq', 'colInv', 'colCraft', 'hpBar', 'hpLag', 'bSnd', 'bSndM', 'bHelp', 'help', 'helpClose', 'segN', 'segRole', 'segAdv', 'eatN', 'rotate', 'rotOff', 'map', 'mapc', 'mapHint', 'mapTitle', 'mapClose', 'council', 'cList', 'cLog', 'cTimer', 'cAbst',
+      'bag', 'bagClose', 'forgeTag', 'colEq', 'colInv', 'colCraft', 'hpBar', 'hpLag', 'bSnd', 'bSndM', 'bHelp', 'help', 'helpClose', 'segN', 'segRole', 'segAdv', 'segLevel', 'eatN', 'rotate', 'rotOff', 'map', 'mapc', 'mapHint', 'mapTitle', 'mapClose', 'council', 'cList', 'cLog', 'cTimer', 'cAbst',
       'power', 'powerTitle', 'powerHint', 'powerList', 'powerClose', 'menu', 'bPlay', 'inName', 'reveal', 'revealCard', 'end', 'endCard', 'c'
     ].forEach(function (id) { el[id] = $(id); });
     bindInputs();
@@ -44,12 +44,24 @@ import './play';
       c.classList.toggle('on', !advOff[k]);
       c.onclick = function () { c.classList.toggle('on'); Sfx.init(); Sfx.play('click'); };
     });
+    // niveau des bots : préréglage des atouts (Facile retire l'intuition et la vérification des alibis), mémorisé
+    var lvl = '1';
+    try { lvl = localStorage.getItem('lr_level') || '1'; } catch (e) { }
+    each(el.segLevel, '.chip', function (c) {
+      c.classList.toggle('on', c.getAttribute('data-v') === lvl);
+      c.onclick = function () {
+        each(el.segLevel, '.chip', function (o) { o.classList.remove('on'); }); c.classList.add('on'); Sfx.init(); Sfx.play('click');
+        var easy = c.getAttribute('data-v') === '0';
+        each(el.segAdv, '.chip', function (a) { var k = a.getAttribute('data-v'); if (k === 'A4' || k === 'A5') a.classList.toggle('on', !easy); });
+      };
+    });
     el.bPlay.onclick = function () {
       Sfx.init(); Sfx.play('open');
       var cfg = {}, off = {};
       each(el.segAdv, '.chip', function (c) { var k = c.getAttribute('data-v'), on = c.classList.contains('on'); cfg['adv' + k] = on ? 1 : 0; if (!on) off[k] = 1; });
+      cfg.botLevel = +(segVal(el.segLevel) || 1);
       var o = { name: (el.inName.value || 'Joueur').trim().slice(0, 14) || 'Joueur', n: +segVal(el.segN) || 8, role: segVal(el.segRole) || 'random', cfg: cfg };
-      try { localStorage.setItem('lr_name', o.name); localStorage.setItem('lr_adv_off', JSON.stringify(off)); } catch (e) { }
+      try { localStorage.setItem('lr_name', o.name); localStorage.setItem('lr_adv_off', JSON.stringify(off)); localStorage.setItem('lr_level', String(cfg.botLevel)); } catch (e) { }
       if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) { try { var d = document.documentElement; if (d.requestFullscreen && !document.fullscreenElement) d.requestFullscreen().then(function () { try { screen.orientation.lock('landscape').catch(function () { }); } catch (e) { } }).catch(function () { }); } catch (e) { } }
       hooks.start && hooks.start(o);
     };

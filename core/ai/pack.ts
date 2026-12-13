@@ -9,6 +9,7 @@ import type { AIController } from './index';
 import { periodKey } from './memory';
 import { stream } from './streams';
 import { SALT } from './rng';
+import { gameLevel } from './mind';
 
 export class Pack {
   private sgDay = -1;
@@ -23,7 +24,9 @@ export class Pack {
   /** qui a déjà « vu » le bouc émissaire sur les lieux du meurtre, par jour */
   private framed = new Map<number, number>();
 
-  constructor(private ctl: AIController) {}
+  /** coordination de la meute selon le niveau de la partie (mind.ts) : 0 aucune, 1 bouc émissaire, 2 tout */
+  readonly level: number;
+  constructor(private ctl: AIController) { this.level = gameLevel(ctl.G).pack; }
 
   private get G() { return this.ctl.G; }
   /** les loups vivants (bots ou humain) */
@@ -36,7 +39,7 @@ export class Pack {
     const G = this.G;
     if (this.sgDay === G.dayNum && this.sg >= 0 && G.players[this.sg].alive) return this.sg;
     const bots = this.botWolves();
-    if (!bots.length) return -1;
+    if (!bots.length || this.level < 1) return -1;
     const prev = this.sg, r = stream(G, -2, SALT.pack), night = periodKey(G.dayNum - 1, true);
     let best = -1, bestV = -Infinity;
     for (const p of G.players) {
@@ -82,7 +85,7 @@ export class Pack {
 
   /** sacrifice : le coéquipier `m` va être exécuté de toute façon ; voter contre lui rend la confiance du village */
   doomed(m: number, votes: Map<number, number>, aliveCount: number): boolean {
-    if (this.wolves().length < 2) return false;
+    if (this.level < 2 || this.wolves().length < 2) return false;
     const c = votes.get(m) || 0;
     let other = 0;
     for (const [t, k] of votes) if (t !== m) other = Math.max(other, k);

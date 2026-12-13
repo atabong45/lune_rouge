@@ -113,11 +113,11 @@ describe('IA : avantages A2 à A6', () => {
 });
 
 describe('IA : décisions fondées sur les croyances', () => {
-  it('les villageois votent bien plus souvent contre des loups qu\'avant l\'IA', () => {
-    const precision = (ai: boolean): number => {
+  it('les villageois votent bien plus souvent contre des loups qu\'avant l\'IA, et d\'autant mieux que le niveau est haut', () => {
+    const precision = (ai: boolean, botLevel = 2): number => {
       let votes = 0, hits = 0;
       for (let s = 1; s <= 16; s++) {
-        const G = R.newGame({ seed: s * 101, n: 12, autoplay: true, headless: true });
+        const G = R.newGame({ seed: s * 101, n: 12, autoplay: true, headless: true, cfg: { botLevel } });
         if (ai) installAI(G);
         let last: unknown = null, g = 0;
         while (!G.over && g++ < 60000) {
@@ -131,10 +131,11 @@ describe('IA : décisions fondées sur les croyances', () => {
       }
       return hits / votes;
     };
-    const withAI = precision(true), without = precision(false);
+    const withAI = precision(true), without = precision(false), easy = precision(true, 0);
     expect(withAI).toBeGreaterThan(0.6);
     expect(withAI).toBeGreaterThan(without + 0.15);
-  }, 60000);
+    expect(easy).toBeLessThan(withAI - 0.1);       // Facile : des bots distraits, qui oublient et se trompent plus
+  }, 90000);
   it('la voyante choisit une vision utile et le chasseur ne tire pas sur un innocent connu', () => {
     for (const seed of [8, 15, 23, 42]) {
       const G = R.newGame({ seed, n: 12, autoplay: true, headless: true });
