@@ -357,3 +357,105 @@ Le modèle qui marche pour ce genre de jeu : gratuit, cosmétiques uniquement, �
 - Les variantes ont 60 parties chacune : un écart de moins de 8 à 10 points entre deux variantes peut venir du hasard.
 - Les annonces de fausse Voyante faites par les loups passent par le dialogue des bots et ne sont pas comptées dans ces tableaux.
 - Tout ceci décrit des bots entre eux. Avec des humains, le jugement des votes sera moins parfait, les atouts des bots joueront contre les humains, et les loups humains voteront sans doute moins en bloc. Les vraies parties (table `games` du serveur) seront la référence.
+
+## 4. Le ressenti en jeu : mouvements, combat, caméra, rendu
+
+Cette partie vient d'une lecture du code du client (`client/src/play.ts`, `models.ts`, `render.ts`, `fx.ts`, `ui.ts`) et des règles de combat (`core/rules.ts`, `core/room.ts`, `core/zonesim.ts`). Je n'ai pas pu jouer sur un écran : chaque point s'appuie sur une valeur du code, que je cite, et le ressenti réel reste à confirmer sur ton téléphone.
+
+### 4.1 Le verdict en une phrase
+
+Les animations des stickmen sont plus soignées qu'on ne le croit (préparation du coup, écharpe qui flotte, clignement des yeux, roulade), mais le jeu se *ressent* comme un prototype pour trois raisons : le combat contre les bots est illisible, le personnage n'a aucun poids, et la caméra fatigue le pouce sur mobile.
+
+### 4.2 Le combat : le plus gros problème
+
+**Deux systèmes de combat cohabitent, et ils ne se ressemblent pas.**
+
+- **Toi** : des coups séparés. Poing 3 dégâts, épée 6 puis 9…, un coup toutes les 0,6 s (0,7 s en loup), portée 2,5 m + 0,9 de tolérance, arc d'environ ±63°, jusqu'à 3 cibles (`zonesim.ts`, `playerHit`). Les dégâts tombent 0,12 s après l'appui (`room.ts`, `hitAt`), pile au moment où le bras finit sa préparation (25 % de 0,45 s = 0,11 s dans `models.ts`). Ça, c'est bien fait.
+- **Les bots** : un flux de dégâts continu. Dans `fightsTick` (`rules.ts`), dès qu'un bot est à moins de 2,8 m de sa cible, il retire `dps × dt` points à chaque pas de simulation (jusqu'à 20 fois par seconde, `host.ts` découpe en pas de 0,05 s). Les défenseurs font pareil.
+
+Ce que ça donne à l'écran quand un bot t'attaque :
+
+1. **Un tremblement permanent.** Chaque petit dégât envoie un événement « hurt » : flash rouge, secousse de caméra d'au moins 0,18, son de blessure (limité à un tous les 0,12 s). Au lieu de « bam… bam… bam », tu as un bourdonnement continu (`play.ts`, `onEvent`, cas `hurt`).
+2. **Aucun coup à lire, donc aucune esquive possible.** Il n'y a pas de coup qui arrive : la roulade donne 0,4 s d'invulnérabilité (`room.ts`), qui ne fait qu'enlever une petite tranche du flux. Ta compétence ne sert presque à rien contre un bot.
+3. **Une fausse animation.** Le bot qui se bat agite le bras en boucle avec `(sin(temps × 9) + 1) / 2` (`updateEnts`), sans lien avec les dégâts. Ça ressemble à un moulin à vent.
+4. **Aucun chiffre de dégâts.** Les chiffres ne s'affichent qu'à partir de 1 point par événement ; un flux de 0,2 point n'en montre jamais. Tu perds tes PV sans voir pourquoi.
+
+Ironie : **les animaux se battent mieux que les bots.** Ils s'accroupissent (écrasement à 0,78), affichent un « ! », bondissent sur un arc de 0,9 m, puis frappent un coup net (`updateAnimals`, `zonesim.ts`). C'est exactement le modèle à donner aux bots.
+
+**Ma proposition (C1)** : les bots frappent comme toi, par coups séparés au même rythme (0,6 s, 0,7 s en loup) et avec les mêmes dégâts par coup. Le nombre de dégâts par seconde reste identique : ce n'est pas un changement d'équilibrage, mais je le vérifierais quand même par simulation. Chaque coup aurait une préparation visible d'environ 0,3 s (bras levé, petit éclair, son), ce qui rend l'esquive utile.
+
+Autres manques :
+
+- **Pas de recul ni d'étourdissement.** Un coup ne pousse pas, ne fait pas vaciller. Avec 30 PV et un poing à 3, il faut 10 coups, soit 6 s plantés face à face. Un recul de 0,6 à 1 m sur la victime suffirait à donner du poids.
+- **L'arrêt sur image (hit-stop) est presque invisible.** 0,06 s, seulement sur tes propres coups, et il ralentit les autres modèles mais pas le tien ni la caméra (`P.update`, `vdt`). Il faut 0,05 à 0,08 s sur l'attaquant *et* la victime, et aussi quand c'est toi qui encaisses un gros coup.
+- **La visée assistée fait pivoter le corps d'un coup** vers la cible la plus proche à moins de 3,5 m (`aimAssist`, `me.yaw = atan2(...)`). On voit le perso se téléporter d'angle. Une rotation rapide sur 0,08 s ferait le même travail sans saut visible.
+- **Le loup n'a pas de geste à lui.** Même bouton, même coup que l'humain, juste plus lent. Un bond d'attaque (comme les animaux) rendrait la forme de loup marquante.
+- **Le résultat d'un coup dans le vide est ignoré** : l'hôte renvoie `hitres` (nombre de cibles touchées) et le client fait `return`. On pourrait jouer un « fouet » dans le vide et un « choc » au contact.
+
+### 4.3 Les déplacements : un personnage sans poids
+
+- **Vitesse instantanée.** Marche 4,3 m/s, sprint × 1,55 = 6,7 m/s (`play.ts`, `BASE_SPEED`, `SPRINT`), atteints dès la première image et perdus dès qu'on lâche. Pas d'accélération, pas de freinage : on glisse comme un pion. Une accélération d'environ 30 m/s² (pleine vitesse en 0,15 s) et un freinage de 40 m/s² changent beaucoup la sensation sans gêner le contrôle.
+- **Pas d'inclinaison.** Le corps pivote à la vitesse `dt × 14` vers la direction voulue, droit comme un piquet. Pencher le buste dans les virages et à l'accélération est un détail peu coûteux qui donne de la vie.
+- **Pas de saut.** Le relief bloque net toute pente supérieure à 1,3 (environ 52°) dans `tryPlace` : le perso s'arrête d'un coup devant une petite marche au lieu de glisser le long. Un petit saut (0,6 m, 0,45 s) ou un simple glissement le long de la pente réglerait la sensation de « coller ».
+- **Glissement contre les obstacles maladroit.** `moveSlide` essaie le pas entier, puis seulement l'axe X, puis seulement l'axe Z. En diagonale contre un arbre ou une hutte, on avance par à-coups. Projeter le mouvement le long de l'obstacle est plus propre.
+- **Sprint involontaire sur mobile.** Pousser le joystick au-delà de 93 % de sa course déclenche le sprint (`l > 0.93 && touch`). Le sprint coûte 20 d'endurance par seconde sur 100, donc 5 s, puis tu es essoufflé jusqu'à 20 %. Résultat : on vide son endurance sans le vouloir, et on ne peut plus esquiver (la roulade demande 22). Il faut un bouton de sprint, ou un sprint seulement après 0,4 s au bord.
+- **Joystick sans zone morte** (rayon 46 px, `ui.ts`). Un pouce posé qui tremble fait marcher lentement. Une zone morte de 12 % suffit.
+- **Arrivée dans une zone** : 2,5 s de clignotement à 10 Hz. Ça fait « jeu des années 2000 » ; un fondu ou un halo serait plus propre.
+
+### 4.4 La caméra : le pouce droit travaille trop
+
+- **Aucun recentrage automatique.** La caméra ne tourne que si tu la tires (`P.look`). Sur mobile, le pouce gauche court et le pouce droit doit sans cesse réorienter la vue. Quand tu cours vers la caméra, tu ne vois pas où tu vas. La plupart des jeux mobiles à la 3e personne ramènent doucement la caméra derrière le joueur quand il bouge et qu'on ne touche pas la vue depuis 1 s.
+- **Pas d'avance dans la direction de course.** La caméra vise le joueur pile. Décaler la visée de 1 à 2 m vers l'avant quand on court aide à voir venir.
+- **Collisions partielles.** La caméra évite les huttes et la forge, et reste 0,8 m au-dessus du sol, mais elle traverse les arbres et les rochers. En forêt, des troncs passent devant l'écran.
+- **Les secousses sont du bruit pur.** `FX.shake` tire un nombre au hasard à chaque image (`fx.ts`), sans direction. Ça vibre plus que ça ne frappe. Une petite poussée dans le sens du coup, puis un retour amorti, se ressent bien mieux.
+- **Bons points** : zoom de 3,5 à 16 m, angle vertical borné, champ de vision qui s'élargit en sprint (62 → 68), placement de la caméra à l'arrivée pour éviter les obstacles (`arriveFx`). Seul défaut : le lissage du champ de vision dépend du nombre d'images par seconde (`camera.fov += … × 0.12` par image).
+
+### 4.5 Les animations des stickmen
+
+Points forts : squelette procédural avec genoux et coudes, foulée de course différente de la marche, préparation du coup puis frappe puis retour, écharpe à deux segments, respiration, clignement, roulade complète, « pop » de transformation en loup, coups de hache calés sur les copeaux.
+
+À revoir :
+
+- **Tout a la même mollesse.** Chaque articulation rejoint sa pose avec le même amortissement (`k = dt × 24`). Un coup devrait claquer : une frappe plus rapide, puis 40 ms figées au contact, puis un retour plus lent.
+- **La mort est escamotée.** Un nuage de 22 particules et le corps disparaît (`onEvent`, `death`). Une pose de mort existe dans le code (`s.dead`) mais n'est jamais utilisée. Dans un jeu de loup-garou, la mort est LE moment fort : une chute d'une seconde, un éclair rouge, un son grave, puis la tombe.
+- **Les autres joueurs avancent en accordéon.** Le client reçoit 10 positions par seconde (`room.ts`, `snapT = 0.1`) et rapproche chaque bot de 67 % de l'écart dans les 100 premières millisecondes, puis ralentit (`glide`, `k = dt × 11`). Leur vitesse fait des dents de scie, et leurs pas aussi. La méthode standard consiste à afficher les autres avec 100 ms de retard et à interpoler en ligne droite entre deux positions reçues.
+- **Coup reçu toujours identique** : le buste recule de la même façon d'où que vienne le coup.
+
+### 4.6 Le rendu et la direction artistique
+
+- **Lisible et léger, mais générique.** Low-poly à facettes, une lumière d'ambiance et un soleil, ombres simples sous les pieds, brouillard, nuages, oiseaux (`render.ts`). C'est cohérent et ça tourne bien sur téléphone, mais ça ressemble à beaucoup de jeux low-poly.
+- **La lune rouge n'est pas mise en valeur.** C'est le nom du jeu, mais la nuit est bleu nuit (`0x070d22`) et la lune est un disque de taille moyenne. Je teinterais la nuit vers le rouge et le violet à mesure que la lune monte, avec un liseré rouge sur les personnages. Ce serait l'identité visuelle du jeu.
+- **La nuit risque d'être trop noire sur un téléphone.** Visibilité entre 3 et 26 m plus le bonus de vision, torche de 15 m. C'est voulu pour la peur, mais en extérieur on ne verra rien. Un réglage de luminosité dans ⚙️ et des silhouettes un peu éclairées garderaient la peur sans frustration.
+- **Les membres des stickmen disparaissent de loin.** Les bras font 4,6 cm de rayon ; quand le téléphone baisse la résolution (jusqu'à 0,7, sans anticrénelage au-delà d'un ratio de 1,8), ils scintillent puis disparaissent, et il ne reste que des tuniques qui flottent. Des membres plus épais de loin, ou un contour, régleraient ça.
+- **L'interface repose sur des émojis.** Pratique pour un prototype, mais sans identité (police, cadres, icônes). C'est à faire une fois le reste stabilisé.
+
+### 4.7 Les petits détails qui coûtent peu
+
+- **Vibration du téléphone** (Capacitor Haptics, ou `navigator.vibrate`) quand tu touches et quand tu es touché : rien n'existe aujourd'hui. Sur mobile, c'est le meilleur rapport effet / effort.
+- **Son « coup dans le vide » et « coup touché » différents**, grâce à `hitres`.
+- **Retour d'endurance vide** : un souffle et une couleur sur la barre au moment où on devient essoufflé.
+- **Mort et transformation** : un ralenti de 0,3 s pour les morts proches de toi.
+
+## 5. La suite, classée par impact et effort
+
+Impact : ce que le joueur sentira. Effort : S = moins d'une demi-journée, M = un à deux jours, L = plusieurs jours. Rien n'est codé.
+
+| # | Chantier | Impact | Effort | Remarque |
+|---|---|---|---|---|
+| 1 | **C1 : coups séparés pour les bots**, avec préparation visible, fin du tremblement continu | Très fort | M | Même DPS ; je vérifie par simulation que l'équilibrage ne bouge pas |
+| 2 | **Recul + hit-stop sur les deux + secousse directionnelle + vibration** | Fort | S | Purement ressenti |
+| 3 | **Caméra qui se recentre derrière toi** + avance dans la direction + collision avec les arbres | Fort | S–M | Réglable dans ⚙️ (on / off) |
+| 4 | **Accélération, freinage, inclinaison, glissement le long des obstacles** | Fort | S | Côté client ; l'hôte borne déjà la vitesse |
+| 5 | **Sprint volontaire sur mobile + zone morte du joystick** | Moyen | S | Évite de vider l'endurance |
+| 6 | **Mort mise en scène** (chute, éclair rouge, son, ralenti proche) | Fort | S–M | Utilise la pose de mort déjà écrite |
+| 7 | **Interpolation des autres joueurs à 100 ms** | Moyen | S | Fini l'accordéon |
+| 8 | **Corriger le bogue du loup tué la nuit** compté dans les meurtres (`kill()` de `rules.ts`) | Faible mais faux | S | Correction de statistique uniquement |
+| 9 | **Nuit rouge : identité visuelle de la lune** + réglage de luminosité | Moyen | M | |
+| 10 | **Mini-guide de quête contextuel** (déjà noté) | Fort pour les nouveaux | M | Après le combat, pour guider vers un jeu qui se ressent bien |
+| 11 | **Petit saut** | Moyen | M | Touche aussi l'hôte (validation des positions) |
+| 12 | **Attaque bondissante du loup** | Moyen | M | Un geste à lui ; à surveiller côté équilibrage |
+| 13 | **Salons publics** (déjà noté) | Fort si tu as des joueurs | L | Utile quand il y aura du monde |
+| 14 | **Progression entre les parties** (déjà noté) | Moyen à long terme | L | Après tests avec de vrais joueurs |
+| 15 | **Habillage de l'interface** (police, cadres, icônes) | Moyen | L | En dernier |
+
+**L'ordre que je propose** : un lot « combat » (1, 2), un lot « contrôles et caméra » (3, 4, 5, 7), un lot « mise en scène » (6, 9) avec la correction 8 au passage, puis le mini-guide (10). Les chantiers 11 à 15 viennent ensuite, selon ce que donnent tes parties avec de vrais joueurs.
