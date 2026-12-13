@@ -63,9 +63,9 @@ describe('IA : rendu des phrases', () => {
 });
 
 type Line = { t: number; from: number; text: string; kind: string; zone: number; phase: string };
-function botGame(seed: number, n = 10) {
+function botGame(seed: number, n = 10, survive = true) {
   const G: any = R.newGame({ seed, n, autoplay: true, headless: true });
-  const ai = installAI(G);
+  const ai = installAI(G, { survive });
   const lines: Line[] = [], say = G.say;
   G.say = (from: number, text: string, kind?: string, zone?: number) => { say(from, text, kind, zone); const m = G.log[G.log.length - 1]; lines.push({ ...m, phase: G.phase }); };
   let g = 0; while (!G.over && g++ < 60000) { R.step(G, 0.25); G.events.length = 0; }
@@ -75,8 +75,10 @@ function botGame(seed: number, n = 10) {
 describe('IA : la file de parole des bots', () => {
   it('les bots discutent, vérifient des alibis et en tirent des indices', () => {
     let contra = 0, conf = 0, e20 = 0, said = 0;
+    // la couche de dialogue seule (sans l'étape 3) : avec le regroupement de nuit, il y a moins de meurtres,
+    // donc moins de mensonges à démasquer, et une contradiction devient rare sur trois parties
     for (const seed of [5, 11, 23]) {
-      const { ai } = botGame(seed);
+      const { ai } = botGame(seed, 10, false);
       said += ai.social.stats.said;
       contra += ai.social.stats.verdicts['contredit'] || 0; conf += ai.social.stats.verdicts['confirmé'] || 0;
       for (const b of ai.brains.values()) for (const f of b.mem.facts.values()) if (f.code === 'E20') e20++;
@@ -85,6 +87,12 @@ describe('IA : la file de parole des bots', () => {
     expect(conf).toBeGreaterThan(0);
     expect(contra).toBeGreaterThan(0);
     expect(e20).toBeGreaterThan(0);
+  });
+  it('avec l\'étape 3 (survie), les bots discutent toujours et vérifient les alibis', () => {
+    let said = 0, conf = 0;
+    for (const seed of [5, 11]) { const { ai } = botGame(seed); said += ai.social.stats.said; conf += ai.social.stats.verdicts['confirmé'] || 0; }
+    expect(said).toBeGreaterThan(60);
+    expect(conf).toBeGreaterThan(0);
   });
   it('au Conseil, les bots ne se coupent pas la parole (au moins 2 s entre deux messages)', () => {
     const { lines } = botGame(7, 12);

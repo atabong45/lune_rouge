@@ -12,6 +12,7 @@ import type { Percept, Verdict } from './percepts';
 import { Social } from './social/dialogue';
 import { Pack } from './pack';
 import { levelOf, makeMind, type Level } from './mind';
+import { Survival } from './survive/agent';
 import { chooseAccusation, chooseShot, chooseVision, chooseVote, chooseWolfAccusation, chooseWolfTarget, chooseWolfVote, nightReaction, seerShouldReveal } from './decide';
 
 export { Brain } from './brain';
@@ -35,6 +36,8 @@ export interface AIOptions {
   advantages?: Partial<Advantages>;
   period?: number;
   maxPerStep?: number;
+  /** étape 3 : récolte, craft, retour avant la nuit, regroupement, combats pesés (par défaut oui) */
+  survive?: boolean;
 }
 
 /** coût de l'IA mesuré par pas (temps réel, pour information seulement : il n'influe sur aucune décision) */
@@ -51,6 +54,8 @@ export class AIController {
   /** dialogue : intentions de parole, rythme, réactions (étape 2) */
   readonly social: Social;
   readonly pack: Pack;
+  /** survie : économie réelle, objectifs avec engagement, regroupement, combat (étape 3) */
+  readonly survive: Survival;
   /** niveau des bots de la partie (Facile, Normal, Difficile) */
   readonly level: Level;
   private reveal = new Map<string, boolean>();
@@ -74,6 +79,7 @@ export class AIController {
     this.setup = { wolvesTotal: G.players.filter((p) => p.role === 'loup').length };
     this.pack = new Pack(this);
     this.social = new Social(this);
+    this.survive = new Survival(this);
   }
 
   sensesOf(id: number): Senses {
@@ -152,6 +158,7 @@ export class AIController {
     this.oracle.record();
     for (const id of this.scheduler.pick(G.time, ids)) this.brainOf(id).deliberate(this.sensesOf(id), this.oracle);
     this.social.tick();
+    if (this.opts.survive !== false) this.survive.step();
     const dt = performance.now() - t0;
     this.costs[this.nCost % COST_SAMPLES] = dt; this.nCost++;
     if (dt > this.maxCost) this.maxCost = dt;
@@ -186,6 +193,15 @@ export function installAI(G: Game, opts: AIOptions = {}): AIController {
   G.hooks.aiMayTransform = (id: number, wit: number, stalk: number): boolean => ctl.mayTransform(id, wit, stalk);
   G.hooks.aiSeerReveal = (id: number, wolf: number): boolean => ctl.seerReveal(id, wolf);
   G.hooks.aiSeerClaimed = (seer: number, wolf: number): void => ctl.social.onSeerClaim(seer, wolf);
+  if (opts.survive !== false) {
+    const sv = ctl.survive;
+    G.hooks.aiDayBot = (id: number, dt: number, busy: boolean): boolean => sv.dayBot(id, dt, busy);
+    G.hooks.aiNightBot = (id: number): boolean => sv.nightBot(id);
+    G.hooks.aiBrawl = (id: number): boolean => sv.combat.brawl(id);
+    G.hooks.aiReply = (t: number, a: number): number => sv.combat.reply(t, a);
+    G.hooks.aiJoin = (d: number, w: number, t: number): boolean => sv.combat.join(d, w, t);
+    G.hooks.aiZoneTask = (id: number) => sv.zoneTask(id);
+  }
   return ctl;
 }
 export function aiOf(G: Game): AIController | undefined { return G.aiCtl; }

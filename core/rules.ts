@@ -242,6 +242,7 @@ import './world';
     startTransit(G, p, nh === p.zone ? 0 : nh, G.rng.range(5, 10));
   }
 
+  R.travel = function (G, p, dest, dur) { startTransit(G, p, dest, dur); };
   function startTransit(G, p, dest, dur) {
     if (G.hooks.leave) G.hooks.leave(p);
     if (G.hooks.aiPercept && dest !== p.zone && p.transit <= 0) perceiveAll(G, zoneBots(G, p.zone), { kind: 'left', subj: p.id, from: p.zone, to: dest }, p.id);
@@ -282,11 +283,20 @@ import './world';
   function attacks(G, id) { for (var i = 0; i < G.fights.length; i++) if (G.fights[i].wolf === id && !G.fights[i].manual) return G.fights[i]; return null; }
   function power(G, p) { return R.dps(p, G) * p.hp / (1 - Math.min(0.8, R.statsOf(p).def)); }
   R.power = power;
+  R.inFight = inFight;
   // un joueur (bot) en attaque un autre, hors du cadre « loup transformé de nuit »
+  R.startFight = function (G, a, t, noDef) { startFight(G, a, t, noDef); };
   function startFight(G, a, t, noDef) {
     if (attacks(G, a.id)) return;
     G.fights.push({ wolf: a.id, target: t.id, manual: false, any: true, noDef: !!noDef, ttl: 25, inRange: false });
     if (!t.human && !attacks(G, t.id)) {
+      var rp = G.hooks.aiReply ? G.hooks.aiReply(t.id, a.id) : undefined;     // riposter ou fuir, et où (core/ai/survive/combat)
+      if (rp !== undefined) {
+        if (rp === -2) G.fights.push({ wolf: t.id, target: a.id, manual: false, any: true, noDef: true, ttl: 25, inRange: false });
+        else if (rp >= 0 && !G.isViewed(t.zone)) startTransit(G, t, rp, G.rng.range(4, 8));
+        else { t.ai.fleeFrom = a.id; t.ai.fleeT = 10; }
+        return;
+      }
       if (power(G, t) < power(G, a) * 0.55 && !t.ai.bold && G.rng() < 0.6) {       // trop faible : il s'enfuit
         var opts = G.world.zones[t.zone].neighbors.filter(function (nb) { return !G.world.zones[nb].brume; });
         if (opts.length && !G.isViewed(t.zone)) { startTransit(G, t, G.rng.pick(opts), G.rng.range(4, 8)); return; }
@@ -310,6 +320,7 @@ import './world';
     var al = alive(G);
     al.forEach(function (b) {
       if (b.human || b.transit > 0 || attacks(G, b.id)) return;
+      if (G.hooks.aiBrawl && G.hooks.aiBrawl(b.id)) return;     // l'IA pèse le rapport de force (core/ai/survive/combat)
       if (b.camp !== 'loups') {
         // justicier : il a vu un loup, il le croise de jour
         var k = null;
@@ -336,10 +347,12 @@ import './world';
       if (b.ai.fleeT > 0 && b.form !== 'wolf') b.ai.fleeT -= dt;
       if (b.form === 'wolf') { dawnWolf(G, b, dt); continue; }
       var busy = inFight(G, b.id);
-      b.gearT -= dt;
-      if (b.gearT <= 0) { b.gearT = G.rng.range(26, 46); upgradeBot(G, b); }
-      b.moveT -= dt;
-      if (b.moveT <= 0 && !busy) { b.moveT = G.rng.range(30, 75); botMoveDay(G, b); }
+      if (!(G.hooks.aiDayBot && G.hooks.aiDayBot(b.id, dt, busy))) {     // l'IA mine, fabrique et rentre avant la nuit (core/ai/survive)
+        b.gearT -= dt;
+        if (b.gearT <= 0) { b.gearT = G.rng.range(26, 46); upgradeBot(G, b); }
+        b.moveT -= dt;
+        if (b.moveT <= 0 && !busy) { b.moveT = G.rng.range(30, 75); botMoveDay(G, b); }
+      }
       if (b.hurtT <= 0 && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.02 * R.mods(G, b).natRegen * dt);
     }
     G.brawlT = (G.brawlT === undefined ? 4 : G.brawlT) - dt;
@@ -608,6 +621,7 @@ import './world';
     G.players.forEach(function (p) { if (p.alive && !p.human && p.form !== 'wolf' && p.hurtT <= 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.01 * dt); });
   }
   function villagerNightAI(G, b, dt) {
+    if (G.hooks.aiNightBot && G.hooks.aiNightBot(b.id, dt)) return;     // regroupement réfléchi (core/ai/survive)
     var mv = G.hooks.aiNightMove ? G.hooks.aiNightMove(b.id) : undefined;     // réaction à un cri de mort entendu (core/ai, avantage A6)
     if (mv !== undefined && mv >= 0 && mv !== b.zone) {
       var nh0 = LR.nextHop(G.world, b.zone, mv, true);
@@ -704,7 +718,7 @@ import './world';
         if (a.assist >= 0 && a.assist !== w.id) continue;
         if (w.form !== 'wolf' && (!a.sawAtk[w.id] || t.form === 'wolf' || a.sawWolf[t.id])) continue;
         f.join = f.join || {};
-        if (f.join[a.id] === undefined) f.join[a.id] = G.rng() < (a.ai.bold ? 0.7 : 0.2);     // tout le monde n'a pas le courage d'intervenir
+        if (f.join[a.id] === undefined) f.join[a.id] = G.hooks.aiJoin ? !!G.hooks.aiJoin(a.id, w.id, t.id) : G.rng() < (a.ai.bold ? 0.7 : 0.2);     // l'IA pèse confiance et rapport de force     // tout le monde n'a pas le courage d'intervenir
         if (!f.join[a.id]) continue;
         if (!near(G, a, w)) { if (w.form === 'wolf' || a.sawAtk[w.id]) a.assist = w.id; continue; }
         a.assist = w.id; defenders.push(a);
@@ -747,7 +761,10 @@ import './world';
       else {
         G.fights.push({ wolf: attacker.id, target: victim.id, manual: true, any: true, inRange: true, idle: 0 });
         // la victime (bot) trop faible prend la fuite au lieu de riposter
-        if (!victim.human && victim.form !== 'wolf' && attacker.form !== 'wolf' && power(G, victim) < power(G, attacker) * 0.55 && !victim.ai.bold) { victim.ai.fleeFrom = attacker.id; victim.ai.fleeT = 10; }
+        if (!victim.human && victim.form !== 'wolf' && attacker.form !== 'wolf') {
+          var rq = G.hooks.aiReply ? G.hooks.aiReply(victim.id, attacker.id) : undefined;
+          if (rq !== undefined ? rq !== -2 : power(G, victim) < power(G, attacker) * 0.55 && !victim.ai.bold) { victim.ai.fleeFrom = attacker.id; victim.ai.fleeT = 10; }
+        }
       }
     }
     if (victim.hp <= 0) kill(G, victim, attacker, G.phase === 'night' ? 'night' : attacker ? 'murder' : 'other');

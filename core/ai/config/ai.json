@@ -5,7 +5,7 @@
     "slowStepMs": 2
   },
   "trace": {
-    "perBot": 32
+    "perBot": 128
   },
   "advantages": {
     "A1": true,
@@ -172,5 +172,64 @@
       "accuseMinP": 0.55,
       "a5": 0.35
     }
+  },
+  "survive": {
+    "regroup": true,
+    "period": 2,
+    "searchLow": 2,
+    "searchNode": 5,
+    "hopTime": 10,
+    "maxHops": 4,
+    "maxPlanNodes": 30,
+    "campForgeHops": 3,
+    "gainScale": 2.5,
+    "timeScale": 60,
+    "switchCost": 0.05,
+    "marginPrudent": 40,
+    "marginBold": 10,
+    "returnRamp": 40,
+    "h": 0.15,
+    "delta": 0.05,
+    "minCommit": 4,
+    "abandonCool": 20,
+    "abandonPenalty": 0.3,
+    "oscWindow": 30,
+    "oscBoost": 60,
+    "suspendMax": 60,
+    "keepProgress": 20,
+    "roam": 0.08,
+    "roamPeriod": [
+      30,
+      75
+    ],
+    "regroupPeriod": [
+      8,
+      16
+    ],
+    "seenWindow": 90,
+    "villageBonus": 1.5,
+    "hopPenalty": 0.6,
+    "regroupH": 0.15,
+    "regroupDelta": 0.3,
+    "numberBonus": 0.25,
+    "allyTrust": 0.6,
+    "engage": [
+      1.3,
+      0.8
+    ],
+    "flee": [
+      0.75,
+      0.45
+    ],
+    "joinEase": 0.3,
+    "joinBase": 0.2,
+    "joinBold": 0.6,
+    "justiceP": 0.9,
+    "followP": 0.6,
+    "brawlChance": 0.5,
+    "shortPenalty": 40,
+    "starveWait": 8,
+    "repairSlack": 1.5,
+    "badItemCool": 90
   }
 }

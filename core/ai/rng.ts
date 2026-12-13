@@ -42,7 +42,9 @@ export const SALT = {
   pack: 0x6d2b,
   /** personnalité, puis attention (ce que le bot remarque) */
   mind: 0x1f57,
-  attention: 0x5c83
+  attention: 0x5c83,
+  /** survie : trajets, fuites, renforts, regroupement (étape 3) */
+  survive: 0x2d4f
 } as const;
 
 /** graine d'un flux : rng(seed ^ (id × 0x9e3779b1) ^ salt), comme le prévoit docs/AI_DESIGN.md §15.5 */

@@ -152,6 +152,9 @@ export class ZoneSim {
     e.moved = 0;
     const rnd = this.botRng(e.p);
     if (e.gatherT > 0) { e.gatherT -= dt; return; }
+    // l'IA (core/ai/survive) dit ce que fait le bot : on le montre au filon, à l'arbre, au sol ou à la forge
+    const tk = this.G.hooks.aiZoneTask ? this.G.hooks.aiZoneTask(e.p.id) : null;
+    if (tk && this.taskWalk(e, tk, dt, spd)) return;
     e.wait -= dt;
     const d = Math.hypot(e.tx - e.x, e.tz - e.z);
     if (e.wait > 0 || d < 0.5) {
@@ -165,6 +168,26 @@ export class ZoneSim {
     }
     e.moved = this.steer(e, e.tx, e.tz, 3.2 * (spd / 0.6), dt, { rad: 0.35 });
     if (e.moved === 0) { e.wait = 0.3; e.tx = e.x + (rnd() - 0.5) * 20; e.tz = e.z + (rnd() - 0.5) * 20; }
+  }
+  /** cible concrète d'une tâche de l'IA (la plus proche), puis animation de récolte une fois sur place */
+  private taskWalk(e: BotEnt, tk: { k: string; mat?: string }, dt: number, spd: number): boolean {
+    const C = this.C;
+    let list: any[];
+    if (tk.k === 'ore') list = C.ores.filter((o: any) => o.ore === tk.mat && !o.depleted);
+    else if (tk.k === 'tree') list = C.trees.filter((o: any) => o.alive);
+    else if (tk.k === 'low') list = C.pickups.filter((o: any) => o.alive);
+    else list = C.structs.filter((o: any) => o.k === 'forge');
+    let best: any = null, bd = Infinity;
+    for (const o of list) { const d = Math.hypot(o.x - e.x, o.z - e.z); if (d < bd) { bd = d; best = o; } }
+    if (!best) return false;
+    if (bd > 2.4) {
+      e.moved = this.steer(e, best.x, best.z, 3.2 * (spd / 0.6), dt, { rad: 0.35 });
+      if (e.moved === 0) return false;     // bloqué : on retombe sur la flânerie
+      return true;
+    }
+    e.yaw += angDiff(e.yaw, Math.atan2(best.x - e.x, best.z - e.z)) * Math.min(1, dt * 8);
+    if (tk.k !== 'forge') { e.gatherT = 0.6; e.gk = tk.k === 'tree' ? 'tree' : tk.k === 'ore' ? 'ore' : 'low'; }
+    return true;
   }
   private updateBots(dt: number): void {
     this.syncBots();

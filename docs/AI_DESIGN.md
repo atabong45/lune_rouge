@@ -873,7 +873,7 @@ tools/
 | **0** | Fondations : `rng.ts`, `scheduler.ts`, `senses.ts` + test anti-triche, suppression des `Math.random` des bots, `trace.ts`, métriques de base dans `sim.ts`. On branche le cerveau **sans changer les décisions** (il observe seulement). | Parties reproductibles, rien ne change pour le joueur. **Fait** (voir « Étape 0 : ce qui a été livré ») | 3–4 j |
 | **1** | Perception, mémoire, croyances (§4–6), module `Oracle` avec A2 à A6 (§4 bis). `botVote`, `hunterAuto`, `voyanteBot` et `pickTarget` lisent les nouvelles croyances (`pickTarget` passe au flair A3). | Votes nettement plus justes, voyante qui inspecte bien, loups qui chassent avec un avantage borné ; interrupteurs A2 à A6 au salon. **Fait** (voir « Étape 1 : ce qui a été livré ») | 5–7 j |
 | **2** | Social : actes, gabarits, analyseur du tchat, accusations argumentées, alibis demandés et donnés, tours de parole (§12.1–12.5). | Les bots parlent avec des faits réels, répondent aux humains, peuvent être convaincus. **Fait** (voir « Étape 2 : ce qui a été livré ») | 7–10 j |
-| **3** | Décision et exécution : utility + engagement (§7–9), HTN, inventaire réel et recettes, deux exécuteurs et stocks abstraits (§10), regroupement nocturne, combat (§11). Économie simplifiée hors vue (A7) et carte connue (A1). Remplace `upgradeBot`, `botMoveDay`, `dayBrawls`, `villagerNightAI`, `ZoneSim.wander`. | Les bots minent vraiment, rentrent à temps, ne lâchent pas un travail à 80 %, se groupent la nuit ; interrupteurs A1 et A7 au salon | 8–12 j |
+| **3** | Décision et exécution : utility + engagement (§7–9), HTN, inventaire réel et recettes, deux exécuteurs et stocks abstraits (§10), regroupement nocturne, combat (§11). Économie simplifiée hors vue (A7) et carte connue (A1). Remplace `upgradeBot`, `botMoveDay`, `dayBrawls`, `villagerNightAI`, `ZoneSim.wander`. | Les bots minent vraiment, rentrent à temps, ne lâchent pas un travail à 80 %, se groupent la nuit. **Fait** (voir « Étape 3 : ce qui a été livré ») | 8–12 j |
 | **4** | Rôles avancés : meute (cible par le flair, alibis croisés, bouc émissaire, sacrifice, contre-déclaration), voyante (révélation), chasseur, votes stratégiques complets (§12.6, §13). | Les loups deviennent de vrais adversaires. **Fait en partie** (voir « Étape 4 : ce qui a été livré ») | 5–8 j |
 | **5** | Personnalités, difficultés (§14), réglage des poids par simulation (`tune.ts`), équilibrage cible 45–55 % par camp en Normal. | Choix Facile / Normal / Difficile au salon, comme préréglage des avantages. **Fait** (voir « Étape 5 : ce qui a été livré ») | 5–7 j |
 
@@ -884,7 +884,7 @@ Total : **environ 33 à 48 jours de travail** (la triche contrôlée en fait gag
 - `core/ai/rng.ts` et `core/ai/streams.ts` : un flux aléatoire par bot et par usage, rangé sur la partie, qui ne consomme jamais `G.rng`.
 - `core/zonesim.ts` : les bots visibles (`syncBots`, `wander`) et les points d'arrivée n'utilisent plus `Math.random` ; à graine égale, ils bougent pareil. La faune, le butin des coffres et les drops gardent `Math.random` pour l'instant (hors IA des bots, à traiter avec l'étape 3).
 - `core/ai/senses.ts` (façade sans rôle ni camp), `core/ai/oracle.ts` (interrupteurs A1 à A7, A1 et A2 branchés, A3 à A6 neutres jusqu'à l'étape 1).
-- `core/ai/scheduler.ts` (décalage par identifiant, budget en délibérations), `core/ai/brain.ts` (observation seulement), `core/ai/debug/trace.ts` (anneau de 32 lignes par bot), `core/ai/index.ts` (`installAI`, crochet `G.hooks.ai` appelé à la fin de `R.step`, branché dans `Room`).
+- `core/ai/scheduler.ts` (décalage par identifiant, budget en délibérations), `core/ai/brain.ts` (observation seulement), `core/ai/debug/trace.ts` (anneau de 128 lignes par bot, réglable dans `ai.json`), `core/ai/index.ts` (`installAI`, crochet `G.hooks.ai` appelé à la fin de `R.step`, branché dans `Room`).
 - `tools/sim.ts` : précision des votes villageois (globale et dès le jour 2), exécutions justes, jour du premier loup exécuté, coût de l'IA par pas ; option `--sans-ia`.
 - ESLint interdit `Math.random` dans `core/ai`. `tests/ai.test.ts` : déterminisme, ordonnanceur, 200 parties sans fuite, partie identique avec ou sans cerveaux, trace, bots visibles reproductibles.
 - Mesures de départ (30 parties par taille) : votes villageois sur des loups 49 % à 8 joueurs, 42 % à 16, 39 % à 30 ; exécutions justes 43 à 47 % ; premier loup exécuté vers le jour 3 dans 60 à 73 % des parties. Victoires inchangées (63 %, 63 %, 13 %). C'est la base à battre à l'étape 1.
@@ -927,6 +927,43 @@ Total : **environ 33 à 48 jours de travail** (la triche contrôlée en fait gag
 - `tests/ai-social.test.ts` : analyseur (fautes, débuts de nom, mots courants jamais pris pour des prénoms, « loup » qui ne désigne pas le Lac de la Louve), rendu, alibis contredits qui donnent un fait E20, tours de parole au Conseil, déterminisme du tchat, réponse à un humain qui demande un alibi.
 - Mesures (60 parties par taille, étape 1 → étape 2) : village gagne 55 % → 55 % à 6 joueurs, 93 % → 95 % à 8, 95 % → 92 % à 12, 83 % → 93 % à 16, 55 % → 50 % à 30. Votes villageois sur des loups 63 à 88 %. Sur une partie à 10 bots : environ 76 messages des bots, 13 alibis confirmés, 6 contredits, A5 utilisé 10 fois. Coût de l'IA inchangé (1 à 4,4 µs par pas en médiane).
 - **Équilibre** : toujours trop favorable au village entre 8 et 16 joueurs. Les loups mentent déjà sur leurs alibis, mais sans coordination ni bouc émissaire : c'est l'étape 4.
+
+### Étape 3 : ce qui a été livré
+
+- `core/ai/survive/econ.ts` : le **kit** d'un bot (matériaux, pioche, hache, forge de camp), lu depuis l'inventaire réel quand un bot remplace un humain. La **liste des pièces** à viser (4 pièces d'armure et l'épée, gain de puissance relatif `R.power`). Un **planificateur HTN léger** qui déroule une pièce en tâches `go`, `gather`, `placeForge`, `craft`, avec les préconditions d'outils (hache pour le bois, pioche du bon niveau pour chaque minerai), la meilleure zone de récolte (biome, distance, stock restant) et la forge (village, forge de camp, ou en poser une si on est loin). Au plus 30 nœuds, profondeur 3.
+- **Stocks abstraits partagés** (`Stocks`, version A7) : chaque zone a un stock de minerai calculé comme le contenu réel généré (filons de la taille de carte, table des minerais du biome, rendement), partagé par tous les bots, qui repousse lentement. Le minage des bots ne vide pas les filons réels. Sans ce stock, tous les bots étaient en diamant à la nuit 3 ; avec lui, 8 joueurs se partagent environ 100 cuivres et 20 diamants au départ, et les bots se disputent vraiment les ressources.
+- `core/ai/survive/agent.ts` : la **décision** (utility, §8.2) entre s'équiper, rentrer, flâner et ne rien faire, et l'**engagement** (§9) :
+  - on compare ce qui **reste** à faire, pénurie comprise, avec la même mesure pour choisir un plan et pour le continuer ;
+  - hystérésis 15 %, durée minimale 4 s, malus de 20 s sur un objectif abandonné, détecteur d'oscillation (A → B → A en moins de 30 s double l'hystérésis pendant 60 s) ;
+  - un plan d'équipement interrompu (combat, fuite, retour) est **suspendu** (pile de 2), repris à l'étape où il en était, avec sa progression gardée 20 s ; abandonné après 60 s ;
+  - étapes atomiques (poser une forge 1,5 s, fabriquer 1 s) ;
+  - en cas d'échec (filon vide, outil manquant), on **répare** le plan pour la même pièce s'il ne coûte pas beaucoup plus cher, sinon la pièce est mise de côté 90 s.
+- **Rentrer avant la nuit** (§10.5) : contrainte dure (un plan doit finir, trajet de retour compris, avant la nuit avec une marge de 10 à 40 s selon l'audace), puis courbe de deadline. La « maison » est la zone la plus sûre à 3 sauts ou moins (confiance dans les présents connus, bonus pour le village).
+- **Regroupement de nuit** : chaque villageois choisit la zone voisine où sont les gens à qui il fait le plus confiance (`1 − P(loup)`, mémoire des 90 dernières secondes), avec hystérésis. Il réagit toujours aux cris de mort (A6). Réglage `survive.regroup` dans `ai.json` pour revenir aux déplacements de nuit d'avant.
+- `core/ai/survive/combat.ts` (§11) : rapport de force (`R.power`, bonus de nombre), seuil d'engagement selon l'audace (1,3 prudent, 0,8 téméraire). Frappé, un bot **riposte** ou **fuit** vers la zone voisine la plus sûre. Les alliés de confiance **viennent en renfort** selon la confiance, le rapport de force et le courage. Les rixes de jour visent un joueur très soupçonné (P ≥ 0,9) ou vu en loup, si le rapport est bon.
+- Crochets dans `core/rules.ts` (aucune règle changée) : `aiDayBot`, `aiNightBot`, `aiBrawl`, `aiReply`, `aiJoin` ; `R.travel`, `R.startFight`, `R.inFight` exposés. Sans IA, ou avec `installAI(G, { survive: false })`, le comportement d'avant reste.
+- `core/zonesim.ts` : en zone vue, un bot qui récolte marche vers un vrai filon, un arbre, un objet au sol ou la forge du bon type (`aiZoneTask`). C'est de l'affichage : le décompte reste celui du stock abstrait.
+- Traces : `but`, `craft`, `forge`, `échec`, `oscillation`, `regroupe`. L'anneau passe à 128 lignes par bot (réglable : `trace.perBot`).
+- `tools/sim.ts` : `--sans-survie`, et un tableau de survie (équipement aux nuits 1 à 3, crafts, rentrés à temps, bascules et oscillations, échecs, combats).
+- `tests/ai-survive.test.ts` : planificateur (pioche avant le cuivre, pas de bois sans hache, coûts exacts), stocks qui baissent et repoussent, bots qui s'équipent en fabriquant, chemin d'avant intact sans survie, 80 % rentrés à temps et moins de 5 % d'oscillations, riposte ou fuite selon le rapport de force, déterminisme, aucune fuite d'information.
+- Mesures (40 parties par taille, Normal, étape 3 contre l'IA d'avant sans survie) :
+
+| Joueurs | Rentrés à temps | Crafts / partie | Oscillations / bascules | Puissance N1 · N3 (avant) | Victimes / nuit (avant) | Durée en jours (avant) | Village gagne (avant) |
+|---|---|---|---|---|---|---|---|
+| 6 | 95 % | 63 | 1 / 120 | 419 · 640 (426 · 779) | 0,64 (1,30) | 3,3 (2,4) | 60 % (55 %) |
+| 8 | 96 % | 92 | 2 / 235 | 404 · 620 (418 · 744) | 0,37 (1,22) | 5,7 (3,5) | 70 % (70 %) |
+| 12 | 96 % | 135 | 0 / 435 | 382 · 587 (418 · 747) | 0,45 (1,55) | 7,2 (5,0) | 35 % (55 %) |
+| 16 | 95 % | 179 | 3 / 610 | 362 · 586 (406 · 706) | 0,58 (1,76) | 7,5 (5,9) | 15 % (48 %) |
+| 24 | 93 % | 260 | 12 / 1028 | 340 · 537 (420 · 738) | 1,15 (2,38) | 7,8 (6,8) | 18 % (55 %) |
+| 30 | 93 % | 314 | 13 / 1239 | 336 · 526 (421 · 757) | 1,68 (2,96) | 7,2 (7,0) | 63 % (50 %) |
+
+  Aucune partie bloquée. Coût de l'IA : 2,6 à 17 µs par pas en médiane (contre 1,8 à 4,7 µs avant), pire cas 432 µs à 30 joueurs.
+- **Effets à connaître (l'équilibrage n'est pas l'objet de cette étape)** :
+  - les villageois groupés la nuit sont deux à trois fois moins tués. Les parties durent plus longtemps et atteignent souvent la limite de 7 jours, que les loups gagnent. Avec `survive.regroup` coupé, on mesure environ 0,8 victime par nuit à 8 et 12 joueurs ;
+  - moins de meurtres, c'est aussi moins de mensonges à démasquer : les alibis contredits deviennent rares ;
+  - les bots prennent l'épée d'abord (le plus gros gain de puissance) et l'armure ensuite ; ils sont un peu moins puissants qu'avant à la nuit 3, car le minerai est partagé ;
+  - la table du niveau Normal (étape 5) a été réglée avant l'étape 3 : les taux de victoire ci-dessus ne sont pas une cible.
+- **Pas encore fait** : les détours opportunistes (§9.8), le pillage des coffres par les bots, la faim et la cuisson (§10.5), la concentration des coups et les cris de ralliement en combat (§11), l'exécuteur incarné qui ne fait qu'afficher (le décompte reste abstrait). Les interrupteurs A1 et A7 ne changent rien à la survie : elle suppose toujours la carte connue et l'économie simplifiée hors vue.
 
 ### Étape 4 : ce qui a été livré
 
