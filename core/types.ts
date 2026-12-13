@@ -12,13 +12,16 @@ export interface Cfg {
   cycleLimit: number; foodHeal: number; botFood: number; fillBots: number; botTarget: number;
   /** IA des bots : avantages (0/1) et niveau (0 Facile, 1 Normal, 2 Difficile) */
   advA2?: number; advA3?: number; advA4?: number; advA5?: number; advA6?: number; botLevel?: number;
+  /** rôles : 0 composition auto, 1 libre (cases role_<id>) ; ce qui est révélé à la mort : 0 rien, 1 camp, 2 rôle */
+  roleMode?: number; revealOnDeath?: number;
+  [k: `role_${string}`]: number;
 }
 export type CfgInput = Partial<Record<keyof Cfg, number | boolean>>;
 
 export interface ActiveEffect { id: string; lvl: number; t: number; src: string }
 export interface EffectMods { dmg: number; speed: number; endu: number; stamRegen: number; hp: number; taken: number; regen: number; natRegen: number; vis: number; luck: number }
 export interface EffectDef { stat: keyof EffectMods; step: number; mode: 'mult' | 'add'; name: string; icon: string; good: boolean; desc: string }
-export interface PassiveDef { src: string; when: { role?: string; camp?: Camp; form?: Form; phase?: Phase[] }; effects: [string, number][] }
+export interface PassiveDef { src: string; when: { role?: string; roles?: string[]; camp?: Camp; form?: Form; phase?: Phase[] }; effects: [string, number][] }
 
 export interface Gear { id: string; dur: number; max: number }
 export interface Stack { id: string; n: number }

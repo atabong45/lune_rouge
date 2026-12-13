@@ -116,6 +116,6 @@ export function validateClientMsg(m: unknown): ClientMsg | null {
 function isRules(r: unknown): boolean {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
   const ks = Object.keys(r as object);
-  if (ks.length > 40) return false;
+  if (ks.length > 80) return false;
   return ks.every((k) => k.length < 30 && (typeof (r as Record<string, unknown>)[k] === 'number' || typeof (r as Record<string, unknown>)[k] === 'boolean'));
 }

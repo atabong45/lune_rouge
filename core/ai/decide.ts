@@ -46,7 +46,7 @@ export function chooseVision(brain: Brain, s: Senses, rng: Rng): number {
   const b = brain.sync(s);
   let best = -1, bestV = -1;
   for (const j of s.publicInfo.alive) {
-    if (j === brain.id || b.cert[j] !== 0) continue;
+    if (j === brain.id || b.cert[j] !== 0 || brain.mem.facts.has('E02:' + j)) continue;     // jamais deux visions sur la même personne
     const val = b.p[j] * (1 - b.p[j]) * (1 + 0.15 * Math.min(4, Math.max(0, b.pub[j]))) + rng.range(0, 0.02);
     if (val > bestV) { bestV = val; best = j; }
   }

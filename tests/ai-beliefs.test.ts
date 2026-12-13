@@ -61,12 +61,12 @@ describe('IA : avantages A2 à A6', () => {
     const o = installAI(G).oracle;
     expect(o.enabled('A3')).toBe(false); expect(o.enabled('A6')).toBe(false);
     expect(o.enabled('A2')).toBe(true); expect(o.enabled('A4')).toBe(true);
-    const w = G.players.find((p) => p.role === 'loup')!;
+    const w = G.players.find((p) => p.camp === 'loups')!;
     expect(o.wolfScent(w.id)).toEqual([]);
   });
   it('A3 : le flair compte les villageois de sa zone et des zones voisines', () => {
     const G = R.newGame({ seed: 9, n: 12, autoplay: true, headless: true });
-    const o = installAI(G, { advantages: { A3: true } }).oracle, w = G.players.find((p) => p.role === 'loup')!;
+    const o = installAI(G, { advantages: { A3: true } }).oracle, w = G.players.find((p) => p.camp === 'loups')!;
     const sc = o.wolfScent(w.id);
     const zones = new Set([w.zone, ...G.world.zones[w.zone].neighbors]);
     expect(sc.length).toBeGreaterThan(0);

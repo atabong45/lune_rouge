@@ -89,14 +89,14 @@ import './world';
       var role = roles[i];
       players.push({
         id: i, name: i < nh ? humans[i].name : i === 0 && opts.name ? opts.name : names[i % names.length] + (i >= names.length ? ' ' + (1 + Math.floor(i / names.length)) : ''), color: colorIdx[i % colorIdx.length], hat: rng.int(0, D.HATS.length - 1),
-        human: i < nh, inspected: false, role: role, camp: role === 'loup' ? 'loups' : 'village', alive: true,
+        human: i < nh, inspected: false, role: role, camp: D.ROLES[role] ? D.ROLES[role].camp : 'village', alive: true,
         zone: 0, x: rng.range(-6, 6), z: rng.range(-6, 6), form: 'human', hp: D.BASE_HP, maxHp: D.BASE_HP, sawWolf: {}, sawAtk: {},
         gear: [-1, -1, -1, -1], weapon: -1, equip: null, sus: {}, knows: {}, claimed: false,
         transit: 0, dest: -1, hurtT: 0, iframes: 0, safeT: 0, fx: [], food: 2, foodT: rng.range(20, 50), eatCd: 0, assist: -1, gearT: rng.range(8, 30), moveT: rng.range(10, 40),
         ai: { target: -1, retarget: 0, stalk: 0, hopT: 0, rest: 0, hideT: rng.range(5, 25), bold: rng.chance(0.4) }
       });
     }
-    var wolves = players.filter(function (p) { return p.role === 'loup'; });
+    var wolves = players.filter(function (p) { return p.camp === 'loups'; });
     wolves.forEach(function (w) { wolves.forEach(function (o) { if (o !== w) w.knows[o.id] = 'loup'; }); });
     var G = {
       seed: seed, cfg: cfg, world: world, players: players, human: players[0], n: n, time: 0, phase: 'assembly', phaseT: cfg.assemblyLen, dayNum: 1, dayDeaths: [], dayMurders: 0, seenT: 0,
@@ -143,7 +143,7 @@ import './world';
     for (var i = 0; i < list.length; i++) { var q = list[i]; if (q.alive && !q.human && q.id !== exceptId) G.hooks.aiPercept(q.id, pc); }
   }
   function zoneBots(G, zid) { return G.players.filter(function (p) { return p.alive && !p.human && p.zone === zid && p.transit <= 0; }); }
-  function deathPc(G, d, night, day) { var v = G.players[d.id]; return { kind: 'death', subj: v.id, zone: d.zone, camp: v.camp, role: v.role, night: night, day: day }; }
+  function deathPc(G, d, night, day) { var v = G.players[d.id], rv = G.cfg.revealOnDeath === undefined ? 2 : G.cfg.revealOnDeath; return { kind: 'death', subj: v.id, zone: d.zone, camp: rv >= 1 ? v.camp : 'village', role: rv >= 2 ? v.role : '', night: night, day: day }; }
 
   // ---------- Pas de simulation ----------
   R.step = function (G, dt) {
@@ -180,7 +180,7 @@ import './world';
       if (p.eatCd > 0) p.eatCd -= dt;
       if (p.fx && p.fx.length && E.tick(p, dt)) { p.fxV = (p.fxV || 0) + 1; R.refresh(p, G); }
       var md = R.mods(G, p);
-      if (md.regen > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + md.regen * dt);
+      if (md.regen > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + md.regen * p.maxHp * dt);     // régénération : part des PV max par seconde
       if (!p.human) botEat(G, p, dt);
       if (p.transit > 0) {
         p.transit -= dt;
@@ -202,7 +202,8 @@ import './world';
         for (var j = 0; j < G.players.length; j++) {
           var o = G.players[j];
           if (!o.alive || o.camp === 'loups' || o.zone !== w.zone || o.transit > 0 || o.sawWolf[w.id]) continue;
-          if (G.isViewed(w.zone) && Math.hypot(o.x - w.x, o.z - w.z) > (G.phase === 'night' ? 14 : 30)) continue;
+          if (G.isViewed(w.zone) && Math.hypot(o.x - w.x, o.z - w.z) > seenDist(G, w)) continue;
+          if (!G.isViewed(w.zone) && !furtiveRoll(G, w, o)) continue;
           o.sawWolf[w.id] = true;
           if (o.human) { if (G.phase !== 'night') { G.tell(o.id, '🐺 Tu reconnais ' + w.name + ' (' + D.LOOK_NAMES[w.color] + ') sous sa forme de loup !', 'alert'); ev(G, { t: 'witness', id: w.id, to: o.id }); } }
           else { addSus(o, w.id, 7); perceive(G, o.id, { kind: 'wolfSeen', subj: w.id }); }
@@ -218,7 +219,16 @@ import './world';
         else hunterAuto(G);
       }
     }
-    // dégâts de Brume pour les bots (ils fuient la zone)
+    if (LR.Pow) LR.Pow.tick(G, dt);     // rencontres et pouvoirs des rôles (core/powers.ts)
+  }
+  // portée à laquelle on reconnaît un loup transformé ; la Louve furtive ne se reconnaît que de tout près
+  function seenDist(G, w) { return w.role === 'louve_furtive' ? D.ROLES.louve_furtive.params.seen : G.phase === 'night' ? 14 : 30; }
+  // hors de la vue du joueur, chaque témoin n'a qu'une petite chance (tirée une fois par jour) de reconnaître la Louve furtive
+  function furtiveRoll(G, w, o) {
+    if (w.role !== 'louve_furtive') return true;
+    var k = w.id + ':' + G.dayNum + G.phase; o.furRoll = o.furRoll || {};
+    if (o.furRoll[k] === undefined) o.furRoll[k] = G.rng() < D.ROLES.louve_furtive.params.offViewChance;
+    return o.furRoll[k];
   }
 
   // les bots trouvent de quoi manger en journée et se soignent quand ils sont blessés (réglable : cfg.foodHeal, cfg.botFood)
@@ -423,7 +433,14 @@ import './world';
   }
 
   // ---------- Conseil du village ----------
-  function roleTxt(p) { return p.camp === 'loups' ? '🐺 loup-garou' : p.role === 'voyante' ? '🔮 voyante' : p.role === 'chasseur' ? '🏹 chasseur' : '🏡 villageois'; }
+  // ce que révèle une mort, selon le réglage revealOnDeath : 0 rien, 1 le camp, 2 le rôle (par défaut)
+  function roleTxt(G, p) {
+    var rv = G.cfg.revealOnDeath === undefined ? 2 : G.cfg.revealOnDeath, r = D.ROLES[p.role];
+    if (rv <= 0) return '❔ rôle inconnu';
+    if (rv === 1 || !r) return p.camp === 'loups' ? '🐺 loup-garou' : '🏡 villageois';
+    return r.icon + ' ' + r.name + (p.camp === 'loups' && p.role !== 'loup' ? ' (loup-garou)' : '');
+  }
+  R.roleTxt = roleTxt;
   function startCouncil(G) {
     G.phase = 'council'; G.phaseT = G.cfg.councilLen; G.fights = [];
     var votes = {}, sched = {};
@@ -433,9 +450,10 @@ import './world';
       sched[p.id] = G.rng.range(6, hi);
       if (f !== undefined) sched[p.id] = 6 + f * (hi - 6);
     });
-    G.council = { votes: votes, sched: sched, resolved: false, result: null, endT: 0 };
+    G.council = { votes: votes, sched: sched, resolved: false, result: null, endT: 0, bonus: null };
+    if (LR.Pow) LR.Pow.councilStart(G, G.council);     // Crieur, Sentinelle
     G.say(-1, G.dayNum === 1 ? '⚖️ Premier Conseil : parlez, puis votez. Vous pouvez choisir « Personne ».' : '⚖️ Le Conseil du village est réuni. Votez pour désigner un suspect, ou « Personne ».', 'sys');
-    if (G.dayDeaths.length) G.say(-1, '💀 Aujourd\'hui : ' + G.dayDeaths.map(function (d) { return nameOf(G, d.id) + ' (' + roleTxt(G.players[d.id]) + ') est mort à ' + zoneName(G, d.zone); }).join(' ; ') + '.', 'sys');
+    if (G.dayDeaths.length) G.say(-1, '💀 Aujourd\'hui : ' + G.dayDeaths.map(function (d) { return nameOf(G, d.id) + ' (' + roleTxt(G, G.players[d.id]) + ') est mort à ' + zoneName(G, d.zone); }).join(' ; ') + '.', 'sys');
     G.dayDeaths.forEach(function (d) { perceiveAll(G, G.players, deathPc(G, d, false, G.dayNum)); });
     G.dayDeaths = [];
     alive(G).filter(function (p) { return !p.human; }).forEach(function (p) {
@@ -480,7 +498,7 @@ import './world';
     voter = voter || G.human;
     if (G.phase !== 'council' || !G.council || G.council.resolved || !voter.alive) return false;
     if (targetId !== -1 && (!G.players[targetId] || !G.players[targetId].alive || targetId === voter.id)) return false;
-    if (G.council.votes[voter.id] !== undefined) return false;
+    if (G.council.votes[voter.id] !== undefined || voter.noVote) return false;
     castVote(G, voter.id, targetId); return true;
   };
   function councilTick(G, dt) {
@@ -493,16 +511,17 @@ import './world';
     }
     var elapsed = G.cfg.councilLen - G.phaseT;
     alive(G).forEach(function (p) {
-      if (p.human || c.votes[p.id] !== undefined) return;
+      if (p.human || p.noVote || c.votes[p.id] !== undefined) return;
       if (c.sched[p.id] === undefined) c.sched[p.id] = elapsed + G.rng.range(2, 8);
       if (elapsed >= c.sched[p.id]) castVote(G, p.id, botVote(G, p));
     });
-    var allVoted = alive(G).every(function (p) { return c.votes[p.id] !== undefined; });
+    var allVoted = alive(G).every(function (p) { return p.noVote || c.votes[p.id] !== undefined; });
     if (allVoted || G.phaseT <= 0) resolveCouncil(G);
   }
   function resolveCouncil(G) {
     var c = G.council, counts = {}, k, none = 0;
     for (k in c.votes) { var t = c.votes[k]; if (t >= 0) counts[t] = (counts[t] || 0) + 1; else none++; }
+    if (c.bonus) for (k in c.bonus) if (G.players[k].alive) counts[k] = (counts[k] || 0) + c.bonus[k];     // voix du Crieur
     var best = -1, bv = 0, second = 0;
     for (k in counts) {
       if (counts[k] > bv) { second = bv; bv = counts[k]; best = +k; } else if (counts[k] > second) second = counts[k];
@@ -511,7 +530,8 @@ import './world';
     if (best >= 0 && bv >= 2 && bv > second && bv > none) {
       c.result = best;
       var v = G.players[best];
-      G.say(-1, '⚖️ Le village condamne ' + v.name + ' (' + bv + ' voix). C\'était un ' + (v.camp === 'loups' ? '🐺 LOUP-GAROU' : roleTxt(v)) + '.', 'sys');
+      if (LR.Pow && LR.Pow.spare(G, v)) { c.result = -1; ev(G, { t: 'councilResult', id: -1 }); return; }     // le Simplet est épargné
+      G.say(-1, '⚖️ Le village condamne ' + v.name + ' (' + bv + ' voix). C\'était : ' + roleTxt(G, v) + '.', 'sys');
       G.stats.executed++;
       perceiveAll(G, G.players, deathPc(G, { id: v.id, zone: v.zone }, false, G.dayNum), v.id);
       kill(G, v, null, 'vote');
@@ -542,33 +562,17 @@ import './world';
     }
     alive(G).forEach(function (p) {
       roleHook(G, p, 'nightStart');
-      if (p.role === 'loup' && !p.human) { p.ai.target = -1; p.ai.retarget = 0; p.ai.stalk = 0; p.ai.rest = 0; p.ai.hopT = G.rng.range(1, 6); }
-      if (p.role === 'voyante' && !p.human) voyanteBot(G, p);
+      if (p.camp === 'loups' && !p.human) { p.ai.target = -1; p.ai.retarget = 0; p.ai.stalk = 0; p.ai.rest = 0; p.ai.hopT = G.rng.range(1, 6); }
       if (p.camp !== 'loups') p.ai.hideT = G.rng.range(3, 20);
     });
     // les loups-garous se concertent
-    var wolves = alive(G).filter(function (p) { return p.role === 'loup'; });
+    if (LR.Pow) LR.Pow.nightStart(G);     // Voyante, Loup Devin, Guérisseuse (bots)
+    var wolves = alive(G).filter(function (p) { return p.camp === 'loups'; });
     if (wolves.length > 1 && wolves.some(function (w) { return w.human; })) G.say(-1, '🐺 La meute est éveillée. Appuie sur « Se transformer » pour chasser.', 'meute');
     ev(G, { t: 'phase', phase: 'night' });
   }
-  function voyanteBot(G, b) {
-    var cand = alive(G).filter(function (p) { return p.id !== b.id && !b.knows[p.id]; });
-    if (!cand.length) return;
-    var hp = G.hooks.aiSeerPick ? G.hooks.aiSeerPick(b.id) : undefined;     // l'IA choisit la vision la plus utile
-    var t = hp !== undefined && G.players[hp] && cand.indexOf(G.players[hp]) >= 0 ? G.players[hp] : G.rng.pick(cand);
-    b.knows[t.id] = t.camp === 'loups' ? 'loup' : 'village';
-    perceive(G, b.id, { kind: 'vision', subj: t.id, camp: t.camp === 'loups' ? 'loups' : 'village' });
-  }
-  R.inspect = function (G, targetId, seer) {
-    var h = seer || G.human;
-    if (!h.alive || h.role !== 'voyante' || G.phase !== 'night' || h.inspected) return null;
-    var t = G.players[targetId]; if (!t || !t.alive || t.id === h.id) return null;
-    h.inspected = true; if (h === G.human) G.inspected = true;
-    h.knows[t.id] = t.camp === 'loups' ? 'loup' : 'village';
-    perceive(G, h.id, { kind: 'vision', subj: t.id, camp: t.camp === 'loups' ? 'loups' : 'village' });
-    G.tell(h.id, '🔮 Ta vision : ' + t.name + ' est ' + (t.camp === 'loups' ? 'un 🐺 LOUP-GAROU' : 'un 🏡 villageois') + '.', 'vision');
-    return h.knows[t.id];
-  };
+  // vision de la Voyante : voir core/powers.ts (rencontre du jour, 50 / 40 / 10 %)
+  R.inspect = function (G, targetId, seer) { return LR.Pow.inspect(G, seer || G.human, targetId); };
 
   function nonWolvesInZone(G, zid, exceptId) {
     return G.players.filter(function (p) { return p.alive && p.zone === zid && p.transit <= 0 && p.camp !== 'loups' && p.id !== exceptId; });
@@ -594,16 +598,17 @@ import './world';
     return cands[0].id;
   }
   R.transform = function (G, w) {
-    if (w.form === 'wolf' || !w.alive || w.role !== 'loup' || G.phase !== 'night') return false;
+    if (w.form === 'wolf' || !w.alive || w.camp !== 'loups' || G.phase !== 'night') return false;
     w.form = 'wolf';
     var wit = nonWolvesInZone(G, w.zone, w.id);
     wit.forEach(function (o) {
+      var furt = w.role === 'louve_furtive';
       if (o.human) {
-        if (G.isViewed(w.zone) && Math.hypot(o.x - w.x, o.z - w.z) > 30) return;
+        if (G.isViewed(w.zone) && Math.hypot(o.x - w.x, o.z - w.z) > (furt ? seenDist(G, w) : 30)) return;
         o.sawWolf[w.id] = true;
         G.tell(o.id, '🐺 ' + w.name + ' (' + D.LOOK_NAMES[w.color] + ', ' + D.HAT_NAMES[w.hat] + ') vient de se transformer en loup !', 'alert');
         ev(G, { t: 'witness', id: w.id, to: o.id });
-      } else if (G.rng() < R.WITNESS_P) { addSus(o, w.id, 6); o.sawWolf[w.id] = true; perceive(G, o.id, { kind: 'wolfSeen', subj: w.id }); }
+      } else if (furt ? (G.isViewed(w.zone) ? Math.hypot(o.x - w.x, o.z - w.z) <= seenDist(G, w) : furtiveRoll(G, w, o)) : G.rng() < R.WITNESS_P) { addSus(o, w.id, 6); o.sawWolf[w.id] = true; perceive(G, o.id, { kind: 'wolfSeen', subj: w.id }); }
     });
     ev(G, { t: 'transform', id: w.id, zone: w.zone });
     return true;
@@ -615,7 +620,7 @@ import './world';
     for (i = 0; i < G.players.length; i++) {
       b = G.players[i];
       if (!b.alive || b.human || b.transit > 0) continue;
-      if (b.role === 'loup') wolfAI(G, b, dt); else villagerNightAI(G, b, dt);
+      if (b.camp === 'loups') wolfAI(G, b, dt); else villagerNightAI(G, b, dt);
     }
     // les bots récupèrent hors combat
     G.players.forEach(function (p) { if (p.alive && !p.human && p.form !== 'wolf' && p.hurtT <= 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.01 * dt); });
@@ -753,7 +758,7 @@ import './world';
     victim.hp -= dmg; victim.hurtT = 6;
     ev(G, { t: 'hurt', id: victim.id, amt: dmg, from: attacker ? attacker.id : -1, zone: victim.zone, to: victim.human ? victim.id : undefined });
     if (attacker && attacker !== victim) markAttack(G, attacker, victim);
-    if (attacker && attacker.human && victim.role === 'loup' && !victim.human && victim.form === 'wolf') { victim.ai.target = attacker.id; victim.ai.retarget = 10; }
+    if (attacker && attacker.human && victim.camp === 'loups' && !victim.human && victim.form === 'wolf') { victim.ai.target = attacker.id; victim.ai.retarget = 10; }
     if (attacker && attacker.human) {
       var ex = null;
       for (var i = 0; i < G.fights.length; i++) if (G.fights[i].wolf === attacker.id && G.fights[i].target === victim.id) { ex = G.fights[i]; break; }
@@ -772,13 +777,14 @@ import './world';
 
   function kill(G, victim, killer, cause) {
     if (!victim.alive) return;
+    if (LR.Pow && LR.Pow.save(G, victim, killer, cause)) return;     // seconde vie du Doyen
     victim.alive = false; victim.hp = 0; victim.form = 'human';
     G.fights = G.fights.filter(function (f) { return f.wolf !== victim.id && f.target !== victim.id; });
     G.players.forEach(function (p) { if (p.assist === victim.id) p.assist = -1; });
     if (cause === 'night') { G.nightDeaths.push({ id: victim.id, zone: victim.zone }); G.stats.kills++; G.nightKills = (G.nightKills || 0) + 1; if (G.hooks.aiCry) G.hooks.aiCry(victim.zone); }
     else if (cause === 'murder' || cause === 'other') {
       G.dayDeaths.push({ id: victim.id, zone: victim.zone }); if (cause === 'murder') G.stats.kills++;
-      G.say(-1, '💀 ' + victim.name + ' vient de mourir ici' + (killer && cause === 'murder' ? ', tué par ' + killer.name : '') + '. C\'était un ' + roleTxt(victim) + '.', 'sys', victim.zone);
+      G.say(-1, '💀 ' + victim.name + ' vient de mourir ici' + (killer && cause === 'murder' ? ', tué par ' + killer.name : '') + '. C\'était : ' + roleTxt(G, victim) + '.', 'sys', victim.zone);
       if (killer && cause === 'murder') nonWolvesInZone(G, victim.zone, victim.id).forEach(function (o) { if (!o.human && o.id !== killer.id && !o.sawWolf[victim.id] && victim.camp !== 'loups') addSus(o, killer.id, 5); });
       if (G.hooks.aiPercept) {
         var zb = zoneBots(G, victim.zone);
@@ -787,6 +793,7 @@ import './world';
       }
     }
     roleHook(G, victim, 'death', killer, cause);
+    if (LR.Pow) LR.Pow.death(G, victim, killer, cause);
     ev(G, { t: 'death', id: victim.id, cause: cause, zone: victim.zone, x: victim.x, z: victim.z, by: killer ? killer.id : -1 });
     if (victim.human) G.tell(victim.id, '💀 Tu es mort. Tu deviens spectateur.', 'sys');
     if (victim.role === 'chasseur' && cause !== 'hunter') {
@@ -810,12 +817,16 @@ import './world';
     }
     R.hunterShoot(G, pick.id);
   }
+  // dernier tir du Chasseur : 60 % mortel, 30 % blesse gravement, 10 % raté (core/powers.ts)
   R.hunterShoot = function (G, targetId) {
     if (!G.hunter) return;
     var h = G.players[G.hunter.id], t = G.players[targetId];
     G.hunter = null;
     if (!t || !t.alive) return;
-    G.say(-1, '🏹 ' + h.name + ' tire un dernier trait et emporte ' + t.name + ' (' + (t.camp === 'loups' ? '🐺 loup-garou' : '🏡 villageois') + ').', 'sys');
+    var res = LR.Pow.hunterShot(G, h, t);
+    if (res === 'miss') { G.say(-1, '🏹 ' + h.name + ' tire un dernier trait sur ' + t.name + '... et le rate.', 'sys'); return; }
+    if (res === 'hurt') { G.say(-1, '🏹 ' + h.name + ' tire un dernier trait et blesse gravement ' + t.name + '.', 'sys'); return; }
+    G.say(-1, '🏹 ' + h.name + ' tire un dernier trait et emporte ' + t.name + ' (' + roleTxt(G, t) + ').', 'sys');
     perceiveAll(G, G.players, deathPc(G, { id: t.id, zone: t.zone }, G.phase === 'night', G.dayNum), t.id);
     kill(G, t, h, 'hunter');
   };
@@ -838,17 +849,18 @@ import './world';
       roleHook(G, p, 'dayStart');
       p.assist = -1;
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.35);
-      if (p.role === 'loup' && !p.human) { p.ai.rest = 0; p.ai.revT = 0; p.ai.fleeT = G.rng.range(0.5, 2.5); }
+      if (p.camp === 'loups' && !p.human) { p.ai.rest = 0; p.ai.revT = 0; p.ai.fleeT = G.rng.range(0.5, 2.5); }
     });
     if (G.dayNum > G.cfg.cycleLimit) {
       G.over = { winner: 'loups', reason: 'Le village n\'a pas démasqué les loups à temps.' };
       G.say(-1, '🐺 Les loups-garous ont gagné : le village n\'a pas su les démasquer.', 'sys'); ev(G, { t: 'over' });
       return;
     }
+    if (LR.Pow) LR.Pow.dayStart(G);     // fin des malédictions, décompte de la Sentinelle, nouvelles rencontres
     G.phase = 'day'; G.phaseT = Math.max(10, G.cfg.dayLen - G.cfg.councilLen); G.speechT = G.rng.range(6, 14);
     G.say(-1, '☀️ Jour ' + G.dayNum + ' — le soleil se lève.', 'sys');
     if (died.length) {
-      G.say(-1, '💀 Cette nuit : ' + died.map(function (d) { return nameOf(G, d.id) + ' (' + roleTxt(G.players[d.id]) + ', ' + zoneName(G, d.zone) + ')'; }).join(', ') + (died.length > 1 ? ' n\'ont pas survécu.' : ' n\'a pas survécu.'), 'sys');
+      G.say(-1, '💀 Cette nuit : ' + died.map(function (d) { return nameOf(G, d.id) + ' (' + roleTxt(G, G.players[d.id]) + ', ' + zoneName(G, d.zone) + ')'; }).join(', ') + (died.length > 1 ? ' n\'ont pas survécu.' : ' n\'a pas survécu.'), 'sys');
     } else G.say(-1, '🌅 Personne n\'est mort cette nuit.', 'sys');
     died.forEach(function (d) { perceiveAll(G, G.players, deathPc(G, d, true, G.dayNum - 1)); });
     // la Brume avance
@@ -958,6 +970,7 @@ import './world';
     G.say(h.id, text, 'meute');
     var n = norm(text), pack = alive(G).filter(function (p) { return p.camp === 'loups' && !p.human; });
     var t = alive(G).filter(function (p) { return p.camp !== 'loups' && n.indexOf(norm(p.name)) >= 0; })[0];
+    if (t) G.packTarget = { id: t.id, day: G.dayNum };     // proie désignée (Loup Traqueur)
     if (!pack.length) return true;
     if (t) { pack.forEach(function (w) { w.ai.target = t.id; w.ai.retarget = 25; w.ai.stalk = 0; }); G.speechQ.push({ t: 1.5, id: pack[0].id, fn: function () { G.say(pack[0].id, 'Compris, on s\'occupe de ' + t.name + '.', 'meute'); } }); }
     else G.speechQ.push({ t: 1.5, id: pack[0].id, fn: function () { G.say(pack[0].id, G.rng.pick(['Bien reçu.', 'Dis-nous qui viser.', 'Je rôde près du village.']), 'meute'); } });

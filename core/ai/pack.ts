@@ -30,9 +30,9 @@ export class Pack {
 
   private get G() { return this.ctl.G; }
   /** les loups vivants (bots ou humain) */
-  wolves(): number[] { return this.G.players.filter((p) => p.alive && p.role === 'loup').map((p) => p.id); }
-  private botWolves(): number[] { return this.G.players.filter((p) => p.alive && p.role === 'loup' && !p.human).map((p) => p.id); }
-  isWolf(id: number): boolean { const p = this.G.players[id]; return !!p && p.role === 'loup'; }
+  wolves(): number[] { return this.G.players.filter((p) => p.alive && p.camp === 'loups').map((p) => p.id); }
+  private botWolves(): number[] { return this.G.players.filter((p) => p.alive && p.camp === 'loups' && !p.human).map((p) => p.id); }
+  isWolf(id: number): boolean { const p = this.G.players[id]; return !!p && p.camp === 'loups'; }
 
   /** le bouc émissaire du jour : soupçonné en public, invérifiable cette nuit, pas une Voyante annoncée */
   scapegoat(): number {
@@ -43,7 +43,7 @@ export class Pack {
     const prev = this.sg, r = stream(G, -2, SALT.pack), night = periodKey(G.dayNum - 1, true);
     let best = -1, bestV = -Infinity;
     for (const p of G.players) {
-      if (!p.alive || p.role === 'loup' || G.claims[p.id]) continue;
+      if (!p.alive || p.camp === 'loups' || G.claims[p.id]) continue;
       let v = r.range(0, 0.8);
       for (const w of bots) {
         const B = this.ctl.brainOf(w), b = B.sync(this.ctl.sensesOf(w));

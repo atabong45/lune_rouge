@@ -71,7 +71,7 @@ describe('IA : survie (étape 3)', () => {
 
   it('un bot attaqué par plus fort que lui fuit ; il riposte quand il a le dessus', () => {
     const G: any = R.newGame({ seed: 21, n: 8, autoplay: true, headless: true }), ctl: any = installAI(G);
-    const [a, b] = G.players.filter((p: any) => !p.human && p.role !== 'loup');
+    const [a, b] = G.players.filter((p: any) => !p.human && p.camp !== 'loups');
     b.zone = a.zone; b.transit = 0; a.transit = 0;
     for (const p of G.players) if (p !== a && p !== b && p.zone === a.zone) p.zone = (a.zone + 1) % G.world.zones.length;
     a.gear = [-1, -1, -1, -1]; a.weapon = -1; R.refresh(a, G);

@@ -76,7 +76,7 @@ export class AIController {
     this.oracle = new Oracle(G, adv);
     this.level = levelOf(G.cfg);
     // le nombre de loups est public (affiché au salon) : on le relève une fois, ici, côté moteur
-    this.setup = { wolvesTotal: G.players.filter((p) => p.role === 'loup').length };
+    this.setup = { wolvesTotal: G.players.filter((p) => p.camp === 'loups').length };
     this.pack = new Pack(this);
     this.social = new Social(this);
     this.survive = new Survival(this);
@@ -100,7 +100,7 @@ export class AIController {
     const B = this.brainOf(id);
     // attention : les observations faibles (paroles, votes, départs) peuvent passer inaperçues
     if (WEAK[pc.kind] && B.mind.L.attention < 1 && this.oracle.attentionOf(id)() >= B.mind.L.attention) return;
-    return B.observe(pc, { t: this.G.time, day: this.G.dayNum, night: this.G.phase === 'night', selfIsWolf: p.role === 'loup', oracle: this.oracle });
+    return B.observe(pc, { t: this.G.time, day: this.G.dayNum, night: this.G.phase === 'night', selfIsWolf: p.camp === 'loups', oracle: this.oracle });
   }
   /** un villageois meurt la nuit : les bots des zones voisines entendent son cri (A6) */
   cry(zone: number): void {

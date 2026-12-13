@@ -87,7 +87,7 @@
       30
     ],
     "wolfRatio": [
-      0.25,
+      0.33,
       0.1,
       0.45
     ],
@@ -205,6 +205,96 @@
       1,
       0,
       2
+    ],
+    "roleMode": [
+      0,
+      0,
+      1
+    ],
+    "revealOnDeath": [
+      2,
+      0,
+      2
+    ],
+    "role_voyante": [
+      1,
+      0,
+      1
+    ],
+    "role_chasseur": [
+      1,
+      0,
+      1
+    ],
+    "role_guerisseuse": [
+      1,
+      0,
+      1
+    ],
+    "role_sentinelle": [
+      1,
+      0,
+      1
+    ],
+    "role_doyen": [
+      1,
+      0,
+      1
+    ],
+    "role_crieur": [
+      0,
+      0,
+      1
+    ],
+    "role_simplet": [
+      0,
+      0,
+      1
+    ],
+    "role_herboriste": [
+      0,
+      0,
+      1
+    ],
+    "role_mineur": [
+      0,
+      0,
+      1
+    ],
+    "role_apprentie": [
+      0,
+      0,
+      1
+    ],
+    "role_loup_alpha": [
+      1,
+      0,
+      1
+    ],
+    "role_loup_masque": [
+      1,
+      0,
+      1
+    ],
+    "role_loup_hurleur": [
+      1,
+      0,
+      1
+    ],
+    "role_louve_furtive": [
+      0,
+      0,
+      1
+    ],
+    "role_loup_devin": [
+      0,
+      0,
+      1
+    ],
+    "role_loup_traqueur": [
+      0,
+      0,
+      1
     ]
   }
 }

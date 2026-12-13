@@ -6,8 +6,9 @@ import effectsCfg from './config/effects.json';
    Calcul final d'une statistique : base, puis équipement, puis effets, avec plafond absolu. */
   var E = LR.Effects = {};
   E.MAX_LEVEL = effectsCfg.maxLevel;
-  E.ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+  E.ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
+  // regen : fraction des PV max rendue par seconde (Régénération I = 5 %/s) ; taken à 0 = immunité.
   // stat : statistique modifiée ; step : variation par niveau (signée) ; mode : 'mult' (1 + n*step) ou 'add' (n*step)
   E.DEFS = effectsCfg.defs;
   // plafonds absolus des modificateurs issus des effets
@@ -22,6 +23,7 @@ import effectsCfg from './config/effects.json';
   function clampLevel(l) { l = Math.round(+l || 1); return l < 1 ? 1 : l > E.MAX_LEVEL ? E.MAX_LEVEL : l; }
   function matches(w, p, phase) {
     if (w.role && p.role !== w.role) return false;
+    if (w.roles && w.roles.indexOf(p.role) < 0) return false;
     if (w.camp && p.camp !== w.camp) return false;
     if (w.form && p.form !== w.form) return false;
     if (w.phase && w.phase.indexOf(phase) < 0) return false;

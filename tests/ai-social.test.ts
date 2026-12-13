@@ -77,7 +77,7 @@ describe('IA : la file de parole des bots', () => {
     let contra = 0, conf = 0, e20 = 0, said = 0;
     // la couche de dialogue seule (sans l'étape 3) : avec le regroupement de nuit, il y a moins de meurtres,
     // donc moins de mensonges à démasquer, et une contradiction devient rare sur trois parties
-    for (const seed of [5, 11, 23]) {
+    for (const seed of [5, 11, 23, 37, 41, 53, 67, 71]) {
       const { ai } = botGame(seed, 10, false);
       said += ai.social.stats.said;
       contra += ai.social.stats.verdicts['contredit'] || 0; conf += ai.social.stats.verdicts['confirmé'] || 0;
@@ -111,7 +111,8 @@ describe('IA : la file de parole des bots', () => {
     const G: any = R.newGame({ seed: 3, n: 10, headless: true });
     installAI(G);
     while (!(G.dayNum === 2 && G.phase === 'council') && !G.over) R.step(G, 0.05);
-    const target = G.players.find((p: any) => p.alive && !p.human);
+    // un bot qui n'a pas encore donné son alibi pendant ce Conseil (sinon il ne le répète pas)
+    const target = G.players.find((p: any) => p.alive && !p.human && p.transit <= 0);     // un bot présent (pas encore en chemin)
     const from = G.seq;
     R.humanSay(G, `${target.name} t etais ou cette nuit ?`);
     for (let i = 0; i < 20 * 8 && !G.over; i++) R.step(G, 0.05);

@@ -22,7 +22,7 @@ describe('IA : la meute', () => {
       if (sg < 0) return;
       seen++;
       const p = G.players[sg];
-      expect(p.alive).toBe(true); expect(p.role).not.toBe('loup');
+      expect(p.alive).toBe(true); expect(p.camp).not.toBe('loups');
       if (ctl.pack['sgDay'] === G.dayNum && G.claims[sg]) return;   // annoncé après le choix du jour : on le garde jusqu'à demain
       expect(G.claims[sg]).toBeFalsy();
     });
@@ -31,7 +31,7 @@ describe('IA : la meute', () => {
 
   it('sacrifice : un loup ne lâche un coéquipier que s\'il est perdu d\'avance', () => {
     const G = R.newGame({ seed: 3, n: 12, autoplay: true, headless: true }), ctl = installAI(G);
-    const wolves = G.players.filter((p) => p.role === 'loup').map((p) => p.id), m = wolves[0];
+    const wolves = G.players.filter((p) => p.camp === 'loups').map((p) => p.id), m = wolves[0];
     expect(ctl.pack.doomed(m, new Map([[m, 6], [5, 1]]), 12)).toBe(true);     // 6 voix sur 12 : perdu
     expect(ctl.pack.doomed(m, new Map([[m, 3], [5, 3]]), 12)).toBe(false);    // à égalité : on se bat
     expect(ctl.pack.doomed(m, new Map([[m, 2]]), 12)).toBe(false);            // trop tôt pour savoir
@@ -49,7 +49,7 @@ describe('IA : la meute', () => {
         const seers = Object.keys(G.claims).map(Number).filter((id) => G.claims[id] && G.players[id].alive);
         if (seers.length < 2) return;
         done = true; counters++;
-        expect(G.players[c].role).toBe('loup');
+        expect(G.players[c].camp).toBe('loups');
         // un villageois qui n'a pas vérifié lui-même doute des deux Voyantes
         const v = G.players.find((p: any) => p.alive && !p.human && p.role === 'villageois');
         if (!v) return;
@@ -63,7 +63,7 @@ describe('IA : la meute', () => {
   it('la Voyante choisit son moment : elle parle quand on l\'accuse, en fin de partie, ou quand il reste peu de monde', () => {
     const G = R.newGame({ seed: 4, n: 12, autoplay: true, headless: true }), ctl = installAI(G);
     for (let i = 0; i < 40; i++) R.step(G, 0.25);
-    const seer = G.players.find((p) => p.role === 'voyante')!, wolf = G.players.find((p) => p.role === 'loup')!;
+    const seer = G.players.find((p) => p.role === 'voyante')!, wolf = G.players.find((p) => p.camp === 'loups')!;
     const B = ctl.brainOf(seer.id), s = ctl.sensesOf(seer.id), r = stream(G, seer.id, 0x9999);
     expect(seerShouldReveal(B, s, r, s.dayNum + 1, wolf.id)).toBe(true);        // dernier jour : tout de suite
     let early = 0;

@@ -46,7 +46,7 @@ for (const n of sizes) {
     const G = R.newGame({ seed: s * 7919 + n, n, autoplay: true, headless: true, cfg: cfg as CfgInput });
     const ai = withAI ? installAI(G, { survive }) : null;
     G.collect = true;
-    wolves = G.players.filter((p) => p.role === 'loup').length;
+    wolves = G.players.filter((p) => p.camp === 'loups').length;
     let guard = 0, last: Council | null = null, firstWolf = 0;
     while (!G.over && guard++ < 60000) {
       const ph = G.phase;

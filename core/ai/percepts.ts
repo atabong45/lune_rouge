@@ -26,7 +26,7 @@ export type Percept =
   | { kind: 'confess'; speaker: number }
   /** vote public au Conseil */
   | { kind: 'vote'; voter: number; target: number; day: number }
-  /** vision de la voyante (pour elle seule) : certitude (E02) */
+  /** vision de la voyante (pour elle seule) : indice fort (E02), une vision pouvant être fausse */
   | { kind: 'vision'; subj: number; camp: 'village' | 'loups' }
   /** cri de mort entendu la nuit dans une zone voisine (avantage A6) */
   | { kind: 'cry'; zone: number }

@@ -4,6 +4,7 @@ import balance from './config/balance.json';
 import oresCfg from './config/ores.json';
 import recipesCfg from './config/recipes.json';
 import rolesCfg from './config/roles.json';
+import effectsCfg from './config/effects.json';
 /* Lune Rouge — données du jeu (objets, recettes, biomes, faune, rôles). Aucune dépendance. */
   var D = LR.D = {};
 
@@ -34,6 +35,13 @@ import rolesCfg from './config/roles.json';
   D.ITEMS.baie = { id: 'baie', name: 'Baies', icon: '🫐', kind: 'food', stack: 40, heal: balance.food.baie.heal, regen: balance.food.baie.regen, desc: 'Cueillies sur les buissons. Un petit en-cas : rend 2 PV.' };
   D.ITEMS.viande_crue = { id: 'viande_crue', name: 'Viande crue', icon: '🥩', kind: 'food', stack: 40, heal: balance.food.viande_crue.heal, regen: balance.food.viande_crue.regen, desc: 'Obtenue sur les animaux. Presque inutile crue : cuis-la près d\'un feu ou d\'une forge.' };
   D.ITEMS.viande_cuite = { id: 'viande_cuite', name: 'Viande cuite', icon: '🍖', kind: 'food', stack: 40, heal: balance.food.viande_cuite.heal, regen: balance.food.viande_cuite.regen, desc: 'Le meilleur soin : rend 8 PV tout de suite, puis régénère pendant 14 secondes.' };
+
+  // potions de l'Herboriste (core/config/roles.json) : objets consommables, effets temporaires
+  var ROM = ['', 'I', 'II', 'III', 'IV', 'V'];
+  rolesCfg.potions.forEach(function (pt) {
+    var txt = pt.fx.map(function (f) { var d = effectsCfg.defs[f[0]]; return (d ? d.name : f[0]) + ' ' + ROM[f[1]] + ' (' + f[2] + ' s)'; }).join(' + ');
+    D.ITEMS[pt.id] = { id: pt.id, name: pt.name, icon: pt.icon, kind: 'potion', stack: 5, fx: pt.fx, desc: 'Potion : ' + txt + '. Se boit à tout moment.' };
+  });
 
   D.TOOL_TYPES = ['hache', 'pioche', 'epee'];
   D.TOOL_NAME = { hache: 'Hache', pioche: 'Pioche', epee: 'Épée' };
@@ -104,6 +112,8 @@ import rolesCfg from './config/roles.json';
     }
   });
   recipesCfg.misc.forEach(function (r) { rec(Object.assign({}, r)); });
+  // recettes réservées à l'Herboriste (près d'un feu ou d'une forge)
+  rolesCfg.potions.forEach(function (pt) { rec({ id: 'brew_' + pt.id, cat: 'potions', out: pt.id, n: 1, cost: pt.cost, fire: true, role: 'herboriste', label: pt.name, icon: pt.icon }); });
   D.recipeById = function (id) { for (var i = 0; i < D.RECIPES.length; i++) if (D.RECIPES[i].id === id) return D.RECIPES[i]; return null; };
 
   // Réparation : 1 unité de matériau = 30 % de durabilité
@@ -185,7 +195,8 @@ import rolesCfg from './config/roles.json';
   };
 
   // ---------- Rôles ----------
-  D.ROLES = rolesCfg;
+  D.ROLES = rolesCfg.roles;
+  D.ROLE_CFG = rolesCfg;
   D.roleList = function (n, rng, cfg) {
     var wolves = Math.max(1, Math.min(Math.floor((n - 1) / 2), Math.round(n * (cfg ? cfg.wolfRatio : 0.25))));
     var list = [];

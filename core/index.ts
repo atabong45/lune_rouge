@@ -6,6 +6,7 @@ import './world';
 import './rules';
 import './inv';
 import './roles';
+import './powers';
 import type { ActiveEffect, Cfg, CfgInput, EffectDef, EffectMods, Game, NewGameOpts, PassiveDef, Phase, Player, Terrain, World, Zone } from './types';
 
 export * from './types';
@@ -27,7 +28,7 @@ export const Rules: {
   hitInterval(p: Player): number; gearScore(p: Player): number; globalChat(G: Game): boolean;
   transform(G: Game, p: Player): boolean; revert(G: Game, p: Player): boolean;
   humanVote(G: Game, targetId: number, voter?: Player): boolean; humanSay(G: Game, text: string, speaker?: Player): boolean | 'alone';
-  packSay(G: Game, text: string, speaker?: Player): boolean; inspect(G: Game, targetId: number, seer?: Player): 'loup' | 'village' | null;
+  packSay(G: Game, text: string, speaker?: Player): boolean; inspect(G: Game, targetId: number, seer?: Player): 'loup' | 'village' | 'trouble' | null;
   hunterShoot(G: Game, targetId: number): void; takeOver(G: Game, p: Player): void; giveBack(G: Game, p: Player): void;
   kill(G: Game, victim: Player, killer: Player | null, cause: string): void; alive(G: Game): Player[];
   [k: string]: any;
@@ -46,4 +47,12 @@ export const ensureContent: (world: World, zone: Zone) => any = LR.ensureContent
 export const nextHop: (world: World, from: number, to: number, avoidBrume?: boolean) => number = LR.nextHop;
 export const rollLoot: (rng: () => number, danger: number, luck: number) => { items: Record<string, number>; gear: string[] } = LR.rollLoot;
 export const makeRng: (seed: number) => any = LR.rng;
-export { registerRole, roleQuota } from './roles';
+export { registerRole, roleQuota, specialRoles, rolesPresent } from './roles';
+/** Pouvoirs des rôles (core/powers.ts). */
+export const Pow: {
+  info(G: Game, p: Player): { n: string; i: string; can: number; tg: number[] | null } | null;
+  use(G: Game, p: Player, targetId: number): string;
+  canBrew(G: Game, p: Player): boolean; brewed(G: Game, p: Player): void; drink(G: Game, p: Player, item: any): void;
+  metToday(G: Game, a: Player, id: number): boolean; metEver(a: Player, id: number): boolean; packTarget(G: Game): number;
+  [k: string]: any;
+} = LR.Pow;

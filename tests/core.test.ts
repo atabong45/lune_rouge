@@ -7,9 +7,10 @@ const wolf = (form: 'wolf' | 'human'): Partial<Player> => ({ role: 'loup', camp:
 describe('effets', () => {
   it('les loups reçoivent leurs bonus la nuit et leurs malus le jour', () => {
     let m = E.mods(wolf('wolf'), 'night');
-    expect(m.dmg).toBeCloseTo(1.2); expect(m.speed).toBeCloseTo(1.3); expect(m.endu).toBeCloseTo(2); expect(m.taken).toBeCloseTo(0.6);
+    // effets à 10 % par niveau : Force II, Vitesse II, Endurance III, Résistance III la nuit
+    expect(m.dmg).toBeCloseTo(1.2); expect(m.speed).toBeCloseTo(1.2); expect(m.endu).toBeCloseTo(1.3); expect(m.taken).toBeCloseTo(0.7);
     m = E.mods(wolf('wolf'), 'day');
-    expect(m.dmg).toBeCloseTo(0.7); expect(m.endu).toBeCloseTo(0.5); expect(m.speed).toBeCloseTo(1);
+    expect(m.dmg).toBeCloseTo(0.8); expect(m.endu).toBeCloseTo(0.7); expect(m.speed).toBeCloseTo(0.8); expect(m.taken).toBeCloseTo(1.3);
     expect(E.mods(wolf('human'), 'night').dmg).toBe(1);
   });
   it('positif et négatif coexistent, le plus haut niveau l\'emporte, niveaux bornés à 5', () => {
@@ -27,7 +28,7 @@ describe('effets', () => {
     for (let i = 0; i < 5; i++) E.add(p, 'vulnerabilite', 5, 10, 's' + i);
     expect(E.mods(p, 'day').taken).toBeCloseTo(1.5);
     for (const id of Object.keys(E.DEFS)) { const q = { fx: [] } as unknown as Player; E.add(q, id, 5, 1); const m = E.mods(q, 'day'); for (const k in E.CAPS) { const v = (m as unknown as Record<string, number>)[k]; expect(v).toBeGreaterThanOrEqual(E.CAPS[k][0]); expect(v).toBeLessThanOrEqual(E.CAPS[k][1]); } }
-    expect(E.serialize(wolf('wolf'), 'day')).toEqual([['faiblesse', 3, -1], ['fatigue', 5, -1]]);
+    expect(E.serialize(wolf('wolf'), 'day')).toEqual([['faiblesse', 2, -1], ['lenteur', 2, -1], ['fatigue', 3, -1], ['vulnerabilite', 3, -1]]);
   });
   it('un effet de PV max est appliqué puis retiré par le moteur', () => {
     const G = R.newGame({ seed: 5, n: 8, autoplay: true }), q = G.players[1], hp0 = q.maxHp;
@@ -77,7 +78,7 @@ describe('règles', () => {
   });
   it('répartit les rôles selon les quotas et le ratio de loups', () => {
     const G = R.newGame({ seed: 2, n: 12, autoplay: true, cfg: { wolfRatio: 0.34 } });
-    expect(G.players.filter((p) => p.role === 'loup')).toHaveLength(4);
+    expect(G.players.filter((p) => p.camp === 'loups')).toHaveLength(4);
     expect(G.players.filter((p) => p.role === 'voyante')).toHaveLength(1);
     expect(roleQuota('chasseur', 5, makeCfg())).toBe(0);
   });
@@ -86,7 +87,7 @@ describe('règles', () => {
     registerRole({ id: 'test_colosse', name: 'Colosse', camp: 'village', icon: '🗿', desc: 'test', quota: { fixed: 1 },
       passives: [{ src: 'colosse', when: { role: 'test_colosse', phase: ['night'] }, effects: [['resistance', 2]] }], hooks: { nightStart: () => { nights++; } } });
     const G = R.newGame({ seed: 4, n: 8, autoplay: true }), c = G.players.find((p) => p.role === 'test_colosse')!;
-    expect(c).toBeTruthy(); expect(E.mods(c, 'night').taken).toBeCloseTo(0.84); expect(E.mods(c, 'day').taken).toBe(1);
+    expect(c).toBeTruthy(); expect(E.mods(c, 'night').taken).toBeCloseTo(0.8); expect(E.mods(c, 'day').taken).toBe(1);
     while (G.phase !== 'night' && !G.over) R.step(G, 0.25);
     expect(nights).toBe(1);
     delete D.ROLES.test_colosse; E.PASSIVES.pop();

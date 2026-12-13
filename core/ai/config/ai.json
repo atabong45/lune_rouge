@@ -1,4 +1,6 @@
 {
+  "_visionLR": "force d'une vision de Voyante dans les croyances (rapport de vraisemblance) : depuis les rôles de décembre 2026, une vision peut échouer ou mentir (10 %), ce n'est plus une certitude",
+  "visionLR": 8,
   "scheduler": {
     "deliberatePeriod": 1.0,
     "maxDeliberationsPerStep": 40,

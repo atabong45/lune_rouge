@@ -1,30 +1,594 @@
 {
-  "villageois": {
-    "id": "villageois",
-    "name": "Villageois",
-    "camp": "village",
-    "icon": "🧑‍🌾",
-    "desc": "Pas de pouvoir spécial : équipe-toi, observe, et démasque les loups au Conseil."
+  "_doc": "Rôles de Lune Rouge. roles : fiches (wave 1 ou 2 = rôles spéciaux ; params = réglages ; power = pouvoir actif). auto : composition automatique selon le nombre de joueurs (la ligne au plus grand min ≤ n s'applique). Voir docs/ROLES_DESIGN.md.",
+  "meet": {
+    "dist": 50,
+    "sec": 5
   },
-  "loup": {
-    "id": "loup",
-    "name": "Loup-garou",
-    "camp": "loups",
-    "icon": "🐺",
-    "desc": "Le jour tu te fonds dans le village. La nuit, transforme-toi et chasse. Élimine tous les villageois."
+  "limits": {
+    "villageSpecial": 0.4,
+    "wolfSpecial": 0.5
   },
-  "voyante": {
-    "id": "voyante",
-    "name": "Voyante",
-    "camp": "village",
-    "icon": "🔮",
-    "desc": "Chaque nuit, tu peux découvrir le camp d'un joueur. Guide le village sans te faire dévorer."
+  "roles": {
+    "villageois": {
+      "id": "villageois",
+      "name": "Villageois",
+      "camp": "village",
+      "icon": "🧑‍🌾",
+      "desc": "Pas de pouvoir spécial : équipe-toi, observe, et démasque les loups au Conseil.",
+      "wave": 0
+    },
+    "voyante": {
+      "id": "voyante",
+      "name": "Voyante",
+      "camp": "village",
+      "icon": "🔮",
+      "desc": "Chaque nuit, tu sondes un joueur que tu as rencontré dans la journée (moins de 50 m pendant 5 s). La vision réussit une fois sur deux, échoue parfois, et ment rarement sans que tu le saches.",
+      "wave": 1,
+      "params": {
+        "ok": 0.5,
+        "fail": 0.4
+      },
+      "power": {
+        "icon": "🔮",
+        "label": "Vision",
+        "phase": [
+          "night"
+        ],
+        "target": "metToday",
+        "per": "night"
+      }
+    },
+    "chasseur": {
+      "id": "chasseur",
+      "name": "Chasseur",
+      "camp": "village",
+      "icon": "🏹",
+      "desc": "Quand tu meurs, tu tires sur le joueur de ton choix : 60 % de chances de le tuer, 30 % de le blesser gravement, 10 % de le manquer.",
+      "wave": 1,
+      "params": {
+        "kill": 0.6,
+        "hurt": 0.3,
+        "hurtMin": 0.5,
+        "hurtMax": 0.99
+      }
+    },
+    "guerisseuse": {
+      "id": "guerisseuse",
+      "name": "Guérisseuse",
+      "camp": "village",
+      "icon": "🌿",
+      "desc": "Une fois par jour, à tout moment, tu soignes un joueur à moins de 10 m : Résistance II et Régénération I pendant 60 s. Jamais toi-même, ni deux jours de suite la même personne. Le soin cesse si tu meurs.",
+      "wave": 1,
+      "params": {
+        "range": 10,
+        "dur": 60,
+        "effects": [
+          [
+            "resistance",
+            2
+          ],
+          [
+            "regeneration",
+            1
+          ]
+        ]
+      },
+      "power": {
+        "icon": "🌿",
+        "label": "Soigner",
+        "phase": [
+          "day",
+          "night"
+        ],
+        "target": "near",
+        "per": "cycle"
+      }
+    },
+    "sentinelle": {
+      "id": "sentinelle",
+      "name": "Sentinelle",
+      "camp": "village",
+      "icon": "🔔",
+      "desc": "La nuit, tu es prévenue quand un loup transformé entre dans ta zone (sans son nom). À l'aube, tu sais combien sont passés.",
+      "wave": 1
+    },
+    "doyen": {
+      "id": "doyen",
+      "name": "Doyen",
+      "camp": "village",
+      "icon": "🧓",
+      "desc": "La première fois que tu devrais mourir la nuit, tu restes à 1 PV, immunisé 5 s, avec Régénération IV et Vitesse II pendant 8 s pour fuir. Tu as Lenteur I en permanence. Si le village t'exécute, tous les villageois subissent Malchance II et Faiblesse I jusqu'à la fin du cycle suivant.",
+      "wave": 1,
+      "params": {
+        "immuneDur": 5,
+        "boostDur": 8,
+        "regenLvl": 4,
+        "speedLvl": 2,
+        "curse": [
+          [
+            "malchance",
+            2
+          ],
+          [
+            "faiblesse",
+            1
+          ]
+        ]
+      }
+    },
+    "crieur": {
+      "id": "crieur",
+      "name": "Crieur",
+      "camp": "village",
+      "icon": "📯",
+      "desc": "Une fois par jour, avant le Conseil, tu désignes un joueur que tu as déjà rencontré : il commence le Conseil avec 2 voix contre lui.",
+      "wave": 2,
+      "params": {
+        "votes": 2
+      },
+      "power": {
+        "icon": "📯",
+        "label": "Désigner",
+        "phase": [
+          "day"
+        ],
+        "target": "metEver",
+        "per": "cycle"
+      }
+    },
+    "simplet": {
+      "id": "simplet",
+      "name": "Simplet",
+      "camp": "village",
+      "icon": "🤪",
+      "desc": "Si le Conseil te condamne, tu survis : ton rôle est révélé et tu perds ton droit de vote.",
+      "wave": 2
+    },
+    "herboriste": {
+      "id": "herboriste",
+      "name": "Herboriste",
+      "camp": "village",
+      "icon": "⚗️",
+      "desc": "Toi seule connais les recettes de potions (près d'un feu ou d'une forge, 2 par jour). Tu as Fragilité I en permanence.",
+      "wave": 2,
+      "params": {
+        "perDay": 2
+      }
+    },
+    "mineur": {
+      "id": "mineur",
+      "name": "Mineur",
+      "camp": "village",
+      "icon": "⛏️",
+      "desc": "Tu mines 30 % plus vite et tu as Chance I, mais Faiblesse I en permanence.",
+      "wave": 2,
+      "params": {
+        "oreSpeed": 1.3
+      }
+    },
+    "apprentie": {
+      "id": "apprentie",
+      "name": "Apprentie voyante",
+      "camp": "village",
+      "icon": "🕯️",
+      "desc": "Tu n'as pas de pouvoir tant que la Voyante vit. À sa mort, tu deviens la Voyante (tu es prévenue en privé).",
+      "wave": 2
+    },
+    "loup": {
+      "id": "loup",
+      "name": "Loup-garou",
+      "camp": "loups",
+      "icon": "🐺",
+      "desc": "Le jour tu te fonds dans le village. La nuit, transforme-toi et chasse. Élimine tous les villageois.",
+      "wave": 0
+    },
+    "loup_alpha": {
+      "id": "loup_alpha",
+      "name": "Loup Alpha",
+      "camp": "loups",
+      "icon": "👑",
+      "desc": "La nuit, les loups transformés à moins de 50 m de toi gagnent Force I. Tu as Vulnérabilité II la nuit, et ta mort affaiblit la meute (Faiblesse II) jusqu'à la fin de la nuit.",
+      "wave": 1,
+      "params": {
+        "range": 50,
+        "aura": [
+          "force",
+          1
+        ],
+        "deathFx": [
+          [
+            "faiblesse",
+            2
+          ]
+        ]
+      }
+    },
+    "loup_masque": {
+      "id": "loup_masque",
+      "name": "Loup Masqué",
+      "camp": "loups",
+      "icon": "🎭",
+      "desc": "La Voyante te voit villageois. Tu as Faiblesse I la nuit.",
+      "wave": 1
+    },
+    "loup_hurleur": {
+      "id": "loup_hurleur",
+      "name": "Loup Hurleur",
+      "camp": "loups",
+      "icon": "🌕",
+      "desc": "Une fois par nuit, tu hurles : les non-loups de ta zone et des zones voisines subissent Lenteur II et Vulnérabilité I pendant 20 s. Tout le village entend d'où vient le hurlement.",
+      "wave": 1,
+      "params": {
+        "dur": 20,
+        "effects": [
+          [
+            "lenteur",
+            2
+          ],
+          [
+            "vulnerabilite",
+            1
+          ]
+        ]
+      },
+      "power": {
+        "icon": "🌕",
+        "label": "Hurler",
+        "phase": [
+          "night"
+        ],
+        "target": "none",
+        "per": "night"
+      }
+    },
+    "louve_furtive": {
+      "id": "louve_furtive",
+      "name": "Louve furtive",
+      "camp": "loups",
+      "icon": "🌑",
+      "desc": "Transformée, on ne te reconnaît qu'à moins de 6 m, et la Sentinelle ne te sent pas.",
+      "wave": 2,
+      "params": {
+        "seen": 6,
+        "offViewChance": 0.2
+      }
+    },
+    "loup_devin": {
+      "id": "loup_devin",
+      "name": "Loup Devin",
+      "camp": "loups",
+      "icon": "🔍",
+      "desc": "Une fois par partie, la nuit, tu sondes un joueur rencontré dans la journée : 70 % de chances d'apprendre son rôle exact.",
+      "wave": 2,
+      "params": {
+        "ok": 0.7
+      },
+      "power": {
+        "icon": "🔍",
+        "label": "Sonder",
+        "phase": [
+          "night"
+        ],
+        "target": "metToday",
+        "per": "game"
+      }
+    },
+    "loup_traqueur": {
+      "id": "loup_traqueur",
+      "name": "Loup Traqueur",
+      "camp": "loups",
+      "icon": "🐾",
+      "desc": "Transformé la nuit, tu as Vitesse III. Tu connais la zone de la proie désignée par la meute (mise à jour toutes les 20 s).",
+      "wave": 2,
+      "params": {
+        "every": 20
+      }
+    }
   },
-  "chasseur": {
-    "id": "chasseur",
-    "name": "Chasseur",
-    "camp": "village",
-    "icon": "🏹",
-    "desc": "Quand tu meurs, tu emportes un joueur avec toi d'un dernier tir."
-  }
+  "auto": [
+    {
+      "min": 4,
+      "wolfSpecial": 0,
+      "village": [
+        "voyante"
+      ],
+      "pick": [],
+      "pickN": 0
+    },
+    {
+      "min": 6,
+      "wolfSpecial": 1,
+      "wolfPool": [
+        "loup_alpha",
+        "loup_masque",
+        "loup_hurleur"
+      ],
+      "village": [
+        "voyante",
+        "chasseur"
+      ],
+      "pick": [],
+      "pickN": 0
+    },
+    {
+      "min": 8,
+      "wolfSpecial": 1,
+      "wolfPool": [
+        "loup_alpha",
+        "loup_masque",
+        "loup_hurleur"
+      ],
+      "village": [
+        "voyante",
+        "chasseur"
+      ],
+      "pick": [
+        "guerisseuse",
+        "sentinelle",
+        "doyen"
+      ],
+      "pickN": 1
+    },
+    {
+      "min": 10,
+      "wolfSpecial": 1,
+      "wolfPool": [
+        "loup_alpha",
+        "loup_masque",
+        "loup_hurleur"
+      ],
+      "village": [
+        "voyante",
+        "chasseur"
+      ],
+      "pick": [
+        "guerisseuse",
+        "sentinelle",
+        "doyen"
+      ],
+      "pickN": 2
+    },
+    {
+      "min": 12,
+      "wolfSpecial": 2,
+      "wolfPool": [
+        "loup_alpha",
+        "loup_masque",
+        "loup_hurleur"
+      ],
+      "village": [
+        "voyante",
+        "chasseur",
+        "guerisseuse"
+      ],
+      "pick": [
+        "sentinelle",
+        "doyen"
+      ],
+      "pickN": 1
+    },
+    {
+      "min": 16,
+      "wolfSpecial": 2,
+      "wolfPool": [
+        "loup_alpha",
+        "loup_masque",
+        "loup_hurleur"
+      ],
+      "village": [
+        "voyante",
+        "chasseur",
+        "guerisseuse",
+        "sentinelle",
+        "doyen"
+      ],
+      "pick": [],
+      "pickN": 0
+    },
+    {
+      "min": 20,
+      "wolfSpecial": 3,
+      "wolfPool": [
+        "loup_alpha",
+        "loup_masque",
+        "loup_hurleur",
+        "louve_furtive",
+        "loup_devin",
+        "loup_traqueur"
+      ],
+      "village": [
+        "voyante",
+        "chasseur",
+        "guerisseuse",
+        "sentinelle",
+        "doyen"
+      ],
+      "pick": [
+        "crieur",
+        "simplet",
+        "herboriste",
+        "mineur",
+        "apprentie"
+      ],
+      "pickN": 1
+    },
+    {
+      "min": 24,
+      "wolfSpecial": 4,
+      "wolfPool": [
+        "loup_alpha",
+        "loup_masque",
+        "loup_hurleur",
+        "louve_furtive",
+        "loup_devin",
+        "loup_traqueur"
+      ],
+      "village": [
+        "voyante",
+        "chasseur",
+        "guerisseuse",
+        "sentinelle",
+        "doyen"
+      ],
+      "pick": [
+        "crieur",
+        "simplet",
+        "herboriste",
+        "mineur",
+        "apprentie"
+      ],
+      "pickN": 5
+    },
+    {
+      "min": 28,
+      "wolfSpecial": 5,
+      "wolfPool": [
+        "loup_alpha",
+        "loup_masque",
+        "loup_hurleur",
+        "louve_furtive",
+        "loup_devin",
+        "loup_traqueur"
+      ],
+      "village": [
+        "voyante",
+        "chasseur",
+        "guerisseuse",
+        "sentinelle",
+        "doyen"
+      ],
+      "pick": [
+        "crieur",
+        "simplet",
+        "herboriste",
+        "mineur",
+        "apprentie"
+      ],
+      "pickN": 5
+    }
+  ],
+  "potions": [
+    {
+      "id": "tisane",
+      "name": "Tisane",
+      "icon": "🍵",
+      "fx": [
+        [
+          "regeneration",
+          1,
+          30
+        ]
+      ],
+      "cost": {
+        "baie": 4
+      }
+    },
+    {
+      "id": "potion_soin",
+      "name": "Potion de soin",
+      "icon": "🧪",
+      "fx": [
+        [
+          "regeneration",
+          2,
+          30
+        ]
+      ],
+      "cost": {
+        "baie": 4,
+        "viande_cuite": 1
+      }
+    },
+    {
+      "id": "potion_fuite",
+      "name": "Potion de fuite",
+      "icon": "💨",
+      "fx": [
+        [
+          "vitesse",
+          2,
+          20
+        ]
+      ],
+      "cost": {
+        "baie": 6,
+        "cuivre": 2
+      }
+    },
+    {
+      "id": "potion_garde",
+      "name": "Potion de garde",
+      "icon": "🛡️",
+      "fx": [
+        [
+          "resistance",
+          2,
+          45
+        ]
+      ],
+      "cost": {
+        "baie": 6,
+        "fer": 2
+      }
+    },
+    {
+      "id": "potion_force",
+      "name": "Potion de force",
+      "icon": "💪",
+      "fx": [
+        [
+          "force",
+          2,
+          45
+        ]
+      ],
+      "cost": {
+        "baie": 8,
+        "diamant": 1
+      }
+    },
+    {
+      "id": "grand_remede",
+      "name": "Grand remède",
+      "icon": "❤️",
+      "fx": [
+        [
+          "regeneration",
+          3,
+          30
+        ],
+        [
+          "vitalite",
+          2,
+          30
+        ]
+      ],
+      "cost": {
+        "baie": 8,
+        "viande_cuite": 2,
+        "diamant": 1
+      }
+    },
+    {
+      "id": "elixir_lune",
+      "name": "Élixir de la lune",
+      "icon": "⚫",
+      "fx": [
+        [
+          "resistance",
+          3,
+          30
+        ],
+        [
+          "force",
+          1,
+          30
+        ]
+      ],
+      "cost": {
+        "baie": 10,
+        "netherite": 1
+      }
+    }
+  ]
 }

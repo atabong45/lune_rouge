@@ -77,7 +77,7 @@ export function makeSenses(G: Game, selfId: number, setup: PublicSetup, src: Pla
   return {
     selfId,
     get now() { return G.time; }, get phase() { return G.phase; }, get dayNum() { return G.dayNum; }, get phaseLeft() { return Math.max(0, G.phaseT); },
-    get myRole() { return me().role; },
+    get myRole() { const q = me(); return q.camp === 'loups' ? 'loup' : q.role; },     // tous les rôles de loups jouent comme le loup de base
     get packMates() { const k = me().knows; return Object.keys(k).map(Number).filter((id) => k[id] === 'loup' && me().camp === 'loups'); },
     get publicInfo() {
       const ps = players(), alive: number[] = [], dead: number[] = [];

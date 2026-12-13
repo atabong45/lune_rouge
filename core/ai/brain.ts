@@ -93,7 +93,7 @@ export class Brain {
         break;
       case 'confess': fact('conf:' + pc.speaker, pc.speaker, 20, 'aveu'); break;
       case 'vote': m.noteVote(pc.day, pc.voter, pc.target); break;
-      case 'vision': fact('E02:' + pc.subj, pc.subj, 1, 'E02', -1, pc.camp === 'loups' ? 1 : -1); break;
+      case 'vision': fact('E02:' + pc.subj, pc.subj, pc.camp === 'loups' ? aiCfg.visionLR : 1 / aiCfg.visionLR, 'E02'); break;     // indice fort, plus une certitude (fausse vision possible)
       case 'cry':
         m.cries.push({ zone: pc.zone, t, day }); if (m.cries.length > 10) m.cries.shift();
         this.pendingCry = { zone: pc.zone, t };

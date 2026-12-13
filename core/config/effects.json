@@ -39,12 +39,12 @@
     },
     "endurance": {
       "stat": "endu",
-      "step": 0.2,
+      "step": 0.1,
       "mode": "mult",
       "name": "Endurance",
       "icon": "🫁",
       "good": true,
-      "desc": "+20 % d'endurance max par niveau"
+      "desc": "+10 % d'endurance max par niveau"
     },
     "fatigue": {
       "stat": "endu",
@@ -54,24 +54,6 @@
       "icon": "😮‍💨",
       "good": false,
       "desc": "−10 % d'endurance max par niveau"
-    },
-    "souffle": {
-      "stat": "stamRegen",
-      "step": 0.2,
-      "mode": "mult",
-      "name": "Second souffle",
-      "icon": "🌬️",
-      "good": true,
-      "desc": "+20 % de récupération d'endurance par niveau"
-    },
-    "essoufflement": {
-      "stat": "stamRegen",
-      "step": -0.15,
-      "mode": "mult",
-      "name": "Essoufflement",
-      "icon": "🥵",
-      "good": false,
-      "desc": "−15 % de récupération d'endurance par niveau"
     },
     "vitalite": {
       "stat": "hp",
@@ -93,12 +75,12 @@
     },
     "resistance": {
       "stat": "taken",
-      "step": -0.08,
+      "step": -0.1,
       "mode": "mult",
       "name": "Résistance",
       "icon": "🛡️",
       "good": true,
-      "desc": "−8 % de dégâts subis par niveau"
+      "desc": "−10 % de dégâts subis par niveau"
     },
     "vulnerabilite": {
       "stat": "taken",
@@ -111,12 +93,247 @@
     },
     "regeneration": {
       "stat": "regen",
-      "step": 0.4,
+      "step": 0.05,
       "mode": "add",
       "name": "Régénération",
       "icon": "✨",
       "good": true,
-      "desc": "+0,4 PV par seconde et par niveau"
+      "desc": "rend 5 % des PV max par seconde et par niveau"
+    },
+    "chance": {
+      "stat": "luck",
+      "step": 0.1,
+      "mode": "add",
+      "name": "Chance",
+      "icon": "🍀",
+      "good": true,
+      "desc": "+10 % de chance par niveau"
+    },
+    "malchance": {
+      "stat": "luck",
+      "step": -0.1,
+      "mode": "add",
+      "name": "Malchance",
+      "icon": "🪦",
+      "good": false,
+      "desc": "−10 % de chance par niveau"
+    },
+    "immunite": {
+      "stat": "taken",
+      "step": -1,
+      "mode": "mult",
+      "name": "Immunité",
+      "icon": "✳️",
+      "good": true,
+      "desc": "aucun dégât subi"
+    }
+  },
+  "caps": {
+    "dmg": [
+      0.25,
+      2.5
+    ],
+    "speed": [
+      0.4,
+      1.8
+    ],
+    "endu": [
+      0.25,
+      3
+    ],
+    "stamRegen": [
+      0.1,
+      3
+    ],
+    "hp": [
+      0.4,
+      2
+    ],
+    "taken": [
+      0,
+      2
+    ],
+    "regen": [
+      0,
+      0.5
+    ],
+    "natRegen": [
+      0,
+      1
+    ],
+    "vis": [
+      -15,
+      15
+    ],
+    "luck": [
+      -0.5,
+      0.5
+    ]
+  },
+  "passives": [
+    {
+      "src": "loup-nuit",
+      "when": {
+        "camp": "loups",
+        "form": "wolf",
+        "phase": [
+          "night"
+        ]
+      },
+      "effects": [
+        [
+          "force",
+          2
+        ],
+        [
+          "vitesse",
+          2
+        ],
+        [
+          "endurance",
+          3
+        ],
+        [
+          "resistance",
+          3
+        ]
+      ]
+    },
+    {
+      "src": "loup-jour",
+      "when": {
+        "camp": "loups",
+        "form": "wolf",
+        "phase": [
+          "assembly",
+          "day",
+          "council"
+        ]
+      },
+      "effects": [
+        [
+          "faiblesse",
+          2
+        ],
+        [
+          "lenteur",
+          2
+        ],
+        [
+          "fatigue",
+          3
+        ],
+        [
+          "vulnerabilite",
+          3
+        ]
+      ]
+    },
+    {
+      "src": "traqueur",
+      "when": {
+        "role": "loup_traqueur",
+        "form": "wolf",
+        "phase": [
+          "night"
+        ]
+      },
+      "effects": [
+        [
+          "vitesse",
+          3
+        ]
+      ]
+    },
+    {
+      "src": "alpha",
+      "when": {
+        "role": "loup_alpha",
+        "phase": [
+          "night"
+        ]
+      },
+      "effects": [
+        [
+          "vulnerabilite",
+          2
+        ]
+      ]
+    },
+    {
+      "src": "masque",
+      "when": {
+        "role": "loup_masque",
+        "phase": [
+          "night"
+        ]
+      },
+      "effects": [
+        [
+          "faiblesse",
+          1
+        ]
+      ]
+    },
+    {
+      "src": "doyen",
+      "when": {
+        "role": "doyen"
+      },
+      "effects": [
+        [
+          "lenteur",
+          1
+        ]
+      ]
+    },
+    {
+      "src": "herboriste",
+      "when": {
+        "role": "herboriste"
+      },
+      "effects": [
+        [
+          "fragilite",
+          1
+        ]
+      ]
+    },
+    {
+      "src": "mineur",
+      "when": {
+        "role": "mineur"
+      },
+      "effects": [
+        [
+          "chance",
+          1
+        ],
+        [
+          "faiblesse",
+          1
+        ]
+      ]
+    }
+  ],
+  "unused": {
+    "souffle": {
+      "stat": "stamRegen",
+      "step": 0.2,
+      "mode": "mult",
+      "name": "Second souffle",
+      "icon": "🌬️",
+      "good": true,
+      "desc": "+20 % de récupération d'endurance par niveau"
+    },
+    "essoufflement": {
+      "stat": "stamRegen",
+      "step": -0.15,
+      "mode": "mult",
+      "name": "Essoufflement",
+      "icon": "🥵",
+      "good": false,
+      "desc": "−15 % de récupération d'endurance par niveau"
     },
     "fletrissement": {
       "stat": "natRegen",
@@ -144,118 +361,7 @@
       "icon": "🌫️",
       "good": false,
       "desc": "−3 de vision nocturne par niveau"
-    },
-    "chance": {
-      "stat": "luck",
-      "step": 0.08,
-      "mode": "add",
-      "name": "Chance",
-      "icon": "🍀",
-      "good": true,
-      "desc": "+8 % de chance par niveau"
-    },
-    "malchance": {
-      "stat": "luck",
-      "step": -0.08,
-      "mode": "add",
-      "name": "Malchance",
-      "icon": "🪦",
-      "good": false,
-      "desc": "−8 % de chance par niveau"
     }
   },
-  "caps": {
-    "dmg": [
-      0.25,
-      2.5
-    ],
-    "speed": [
-      0.4,
-      1.8
-    ],
-    "endu": [
-      0.25,
-      3
-    ],
-    "stamRegen": [
-      0.1,
-      3
-    ],
-    "hp": [
-      0.4,
-      2
-    ],
-    "taken": [
-      0.3,
-      2
-    ],
-    "regen": [
-      0,
-      3
-    ],
-    "natRegen": [
-      0,
-      1
-    ],
-    "vis": [
-      -15,
-      15
-    ],
-    "luck": [
-      -0.5,
-      0.5
-    ]
-  },
-  "passives": [
-    {
-      "src": "loup-nuit",
-      "when": {
-        "role": "loup",
-        "form": "wolf",
-        "phase": [
-          "night"
-        ]
-      },
-      "effects": [
-        [
-          "force",
-          2
-        ],
-        [
-          "vitesse",
-          3
-        ],
-        [
-          "endurance",
-          5
-        ],
-        [
-          "resistance",
-          5
-        ]
-      ]
-    },
-    {
-      "src": "loup-jour",
-      "when": {
-        "role": "loup",
-        "form": "wolf",
-        "phase": [
-          "assembly",
-          "day",
-          "council"
-        ]
-      },
-      "effects": [
-        [
-          "faiblesse",
-          3
-        ],
-        [
-          "fatigue",
-          5
-        ]
-      ]
-    }
-  ]
+  "_unused": "Effets gardés pour plus tard : le moteur ne lit pas cette section. Pour en réactiver un, le remettre dans defs."
 }

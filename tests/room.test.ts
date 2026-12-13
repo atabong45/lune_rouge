@@ -17,7 +17,7 @@ const skipTo = (room: Room, phase: string): void => { let g = 0; while (room.G.p
 
 describe('Room : vues par joueur', () => {
   it('un villageois ne reçoit jamais le rôle d\'un autre ni le canal de la meute', () => {
-    const { room, inbox, run } = mk(3, 8, (r) => r.G.players[0].role === 'loup' && r.G.players[1].role === 'villageois' && r.G.players.filter((p) => p.role === 'loup').length >= 2);
+    const { room, inbox, run } = mk(3, 8, (r) => r.G.players[0].role === 'loup' && r.G.players[1].role === 'villageois' && r.G.players.filter((p) => p.camp === 'loups').length >= 2);
     const G = room.G; run(1);
     const init = inbox[1].find((m) => m.t === 'init')!; expect(init.t === 'init' && init.role).toBe('villageois');
     skipTo(room, 'day'); G.phase = 'night'; G.phaseT = 100; run(0.5);
