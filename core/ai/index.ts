@@ -1,5 +1,5 @@
 // Points d'entrée de l'IA des bots, appelés par core/rules.ts (crochet G.hooks.ai), core/room.ts et tools/sim.ts.
-// Voir docs/AI_DESIGN.md. Étape 1 : les cerveaux perçoivent, se souviennent, croient, et décident
+// Étape 1 : les cerveaux perçoivent, se souviennent, croient, et décident
 // des votes des villageois, de la vision de la Voyante, du tir du Chasseur et de la proie des loups.
 import type { Game } from '../types';
 import aiCfg from './config/ai.json';

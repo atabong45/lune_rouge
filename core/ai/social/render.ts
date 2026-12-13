@@ -1,4 +1,4 @@
-// Rendu des actes de parole en phrases (docs/AI_DESIGN.md §12.3), à partir de templates.json.
+// Rendu des actes de parole en phrases, à partir de templates.json.
 // Le ton dépend de la certitude (« aucun doute » au-delà de 0,85, « louche » de 0,5 à 0,85, « rien de solide » sinon)
 // et la tournure de la personnalité du bot (bavard, sec, prudent).
 import T from './templates.json';

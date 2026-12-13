@@ -1,5 +1,5 @@
 {
-  "_doc": "Phrases des bots (docs/AI_DESIGN.md §12.3). Une clé = un acte de parole ; sous-clés bavard / sec / prudent = personnalité ; « all » sert à tout le monde. Variables : {t} cible, {s} celui à qui on répond, {to} destinataire, {v} victime, {z} zone, {az} « au / à la / aux » + zone, {when} moment (« cette nuit »…), {src} source d'une rumeur. Les phrases évitent d'accorder au genre (on ne le connaît pas).",
+  "_doc": "Phrases des bots. Une clé = un acte de parole ; sous-clés bavard / sec / prudent = personnalité ; « all » sert à tout le monde. Variables : {t} cible, {s} celui à qui on répond, {to} destinataire, {v} victime, {z} zone, {az} « au / à la / aux » + zone, {when} moment (« cette nuit »…), {src} source d'une rumeur. Les phrases évitent d'accorder au genre (on ne le connaît pas).",
   "accuse": {
     "sure": {
       "bavard": [

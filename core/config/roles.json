@@ -1,5 +1,5 @@
 {
-  "_doc": "Rôles de Lune Rouge. roles : fiches (wave 1 ou 2 = rôles spéciaux ; params = réglages ; power = pouvoir actif). auto : composition automatique selon le nombre de joueurs (la ligne au plus grand min ≤ n s'applique). Voir docs/ROLES_DESIGN.md.",
+  "_doc": "Rôles de Lune Rouge. roles : fiches (wave 1 ou 2 = rôles spéciaux ; params = réglages ; power = pouvoir actif). auto : composition automatique selon le nombre de joueurs (la ligne au plus grand min ≤ n s'applique).",
   "meet": {
     "dist": 50,
     "sec": 5

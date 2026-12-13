@@ -1,4 +1,4 @@
-// Croyances : probabilité que chaque joueur soit un loup (docs/AI_DESIGN.md §6).
+// Croyances : probabilité que chaque joueur soit un loup.
 // - log-odds : chaque indice ajoute ln(LR) ; un indice n'est compté qu'une fois (id du fait) ;
 // - les indices rapportés par un autre joueur pèsent selon sa crédibilité : LR_eff = 1 + (LR − 1) × cred_eff ;
 // - normalisation : les probabilités des inconnus somment au nombre de loups restants W.

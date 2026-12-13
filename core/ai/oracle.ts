@@ -1,5 +1,5 @@
 // L'Oracle : la seule porte entre le cerveau d'un bot et l'information qu'il ne pourrait pas voir lui-même.
-// Chaque méthode est un avantage accordé volontairement (docs/AI_DESIGN.md §4 bis), qu'on peut couper
+// Chaque méthode est un avantage accordé volontairement, qu'on peut couper
 // un par un. Le test de fuite (tests/ai.test.ts) vérifie qu'aucun autre chemin n'existe.
 //
 // A1 à A6 sont branchés (A5 vérifie les alibis du tchat depuis l'étape 2).

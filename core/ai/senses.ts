@@ -1,4 +1,4 @@
-// Façade Senses : tout ce qu'un bot a le droit de savoir, et rien d'autre (docs/AI_DESIGN.md §4.1).
+// Façade Senses : tout ce qu'un bot a le droit de savoir, et rien d'autre.
 // Le cerveau ne reçoit jamais G ni un Player complet. Les informations cachées (rôles, camps,
 // soupçons des autres) ne passent que par l'Oracle (oracle.ts), qui est la seule porte prévue.
 import { Rules as R } from '../index';

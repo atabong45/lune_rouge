@@ -1,4 +1,4 @@
-// Combat réfléchi (docs/AI_DESIGN.md §11) : avant d'engager, de riposter ou de venir en aide, le bot compare
+// Combat réfléchi : avant d'engager, de riposter ou de venir en aide, le bot compare
 // les forces en présence (Lanchester simplifiée : le nombre compte plus que la somme) et tient compte de son
 // courage et de sa confiance envers chacun. Il ne lit que ce qui se voit : équipement, santé, forme.
 // Les règles du combat (dégâts, témoins, quota) ne changent pas : seules les décisions sont prises ici.

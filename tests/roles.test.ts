@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { D, Effects as E, Pow, Rules as R } from '../core/index';
 import type { Game, Player } from '../core/types';
 
-/* Rôles de décembre 2026 (docs/ROLES_DESIGN.md) : composition, rencontres et pouvoirs. */
+/* Rôles de décembre 2026 : composition, rencontres et pouvoirs. */
 
 const game = (n = 12, seed = 7, cfg = {}): Game => R.newGame({ seed, n, autoplay: true, headless: true, cfg });
 /** donne un rôle à un joueur (et le camp qui va avec) */

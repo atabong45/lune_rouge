@@ -1,4 +1,4 @@
-// La meute (docs/AI_DESIGN.md §13.1) : un tableau partagé par les loups, légitime puisqu'ils se parlent
+// La meute : un tableau partagé par les loups, légitime puisqu'ils se parlent
 // sur le canal meute. Il ne lit que ce que les loups savent : leurs propres mémoires, leur meute
 // et l'information publique. Il décide :
 // - du bouc émissaire du jour (un villageois déjà soupçonné, dont personne ne peut prouver où il était) ;

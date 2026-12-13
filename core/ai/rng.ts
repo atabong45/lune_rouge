@@ -47,7 +47,7 @@ export const SALT = {
   survive: 0x2d4f
 } as const;
 
-/** graine d'un flux : rng(seed ^ (id × 0x9e3779b1) ^ salt), comme le prévoit docs/AI_DESIGN.md §15.5 */
+/** graine d'un flux : rng(seed ^ (id × 0x9e3779b1) ^ salt) */
 export function streamSeed(seed: number, id: number, salt: number): number {
   return (seed ^ Math.imul(id + 1, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b)) >>> 0;
 }

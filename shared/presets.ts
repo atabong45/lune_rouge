@@ -2,7 +2,7 @@
 // Un préréglage ne fait que choisir des valeurs parmi les règles existantes (core/config/balance.json, cfgSpec) :
 // il ne change aucune règle par défaut. La difficulté est celle du joueur : en solo, les bots de son camp et ceux
 // d'en face n'ont pas le même niveau (botLevelAlly / botLevelFoe, voir core/ai/mind.ts botLevel).
-// Les valeurs de niveau viennent d'un calibrage par simulation (docs/ROADMAP_UX.md, lot 2).
+// Les valeurs de niveau viennent d'un calibrage par simulation.
 
 export interface Preset { id: 'facile' | 'moyen' | 'difficile'; icon: string; name: string; desc: string; cfg: Record<string, number> }
 

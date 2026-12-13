@@ -31,7 +31,7 @@
 - `core/room.ts` : une partie = une `Room` (moteur `G` + `ZoneSim` par zone occupée par un humain). Autoritaire.
   Le client envoie des intentions, la Room valide ; chaque joueur a sa propre file de messages (vue filtrée).
 - `core/zonesim.ts` : simulation détaillée d'une zone (collisions, bots visibles, animaux, récolte, réapparitions).
-- `core/ai/` : IA des bots en cours de construction (`docs/AI_DESIGN.md`, plan au §16) ; `tests/ai.test.ts` vérifie l'absence de fuite d'information, `tests/ai-beliefs.test.ts` les croyances et les avantages, `tests/ai-social.test.ts` le tchat, `tests/ai-pack.test.ts` la meute, `tests/ai-mind.test.ts` les niveaux et personnalités (étapes 0 à 5 faites). `tests/ai-survive.test.ts` couvre l'étape 3 (`core/ai/survive/` : récolte et craft réels sur un stock partagé, retour avant la nuit, regroupement de nuit, combats selon le rapport de force). Depuis l'étape 3, les villageois groupés sont moins tués la nuit et les parties durent plus longtemps : les taux de victoire du niveau Normal, réglés avant, ne sont plus justes et l'équilibrage reste à faire avec de vrais joueurs (`survive.regroup` dans `core/ai/config/ai.json` coupe le regroupement).
+- `core/ai/` : IA des bots ; `tests/ai.test.ts` vérifie l'absence de fuite d'information, `tests/ai-beliefs.test.ts` les croyances et les avantages, `tests/ai-social.test.ts` le tchat, `tests/ai-pack.test.ts` la meute, `tests/ai-mind.test.ts` les niveaux et personnalités (étapes 0 à 5 faites). `tests/ai-survive.test.ts` couvre l'étape 3 (`core/ai/survive/` : récolte et craft réels sur un stock partagé, retour avant la nuit, regroupement de nuit, combats selon le rapport de force). Depuis l'étape 3, les villageois groupés sont moins tués la nuit et les parties durent plus longtemps : les taux de victoire du niveau Normal, réglés avant, ne sont plus justes et l'équilibrage reste à faire avec de vrais joueurs (`survive.regroup` dans `core/ai/config/ai.json` coupe le regroupement).
 - Solo = même Room, exécutée dans le navigateur (`client/src/host.ts` : LocalHost) ; multi = même protocole par WebSocket (RemoteHost).
 - Le client garde un miroir `G` (forme proche de l'ancien `G`) pour que `ui.ts` change peu.
 - Le serveur envoie le graphe des zones et le contenu de zone (arbres, minerais...) : le client ne les régénère pas (arrondis différents selon les navigateurs).
@@ -43,7 +43,7 @@
 3. Livraison : Dockerfile, docker-compose.yml, render.yaml, DEPLOY.md, README.md, ARCHITECTURE.md, DECISIONS.md, eslint, zip final.
 
 ## Rôles (décembre 2026)
-- `docs/ROLES_DESIGN.md` : diagnostic des rôles actuels, nerfs proposés, catalogue (village et loups), sélection V1 et plan par lots. En attente de validation, aucun code changé.
+- 17 rôles (v3) : fiches et composition dans `core/config/roles.json`, pouvoirs dans `core/powers.ts`.
 
 ## Commandes de test
 - `npm test` (vitest : noyau, Room, serveur + admin) · `npm run sim` · `npm run test:e2e` (navigateurs puppeteer, demande google-chrome)

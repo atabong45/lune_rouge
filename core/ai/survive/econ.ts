@@ -1,4 +1,4 @@
-// Économie des bots (docs/AI_DESIGN.md §10) : un vrai inventaire de matériaux, les recettes de
+// Économie des bots : un vrai inventaire de matériaux, les recettes de
 // core/config/recipes.json, des temps de récolte tirés de ores.json et balance.json, et un planificateur
 // « HTN léger » (§8.3) qui décompose « fabriquer telle pièce » en trajets, récoltes et crafts.
 // Rien ici ne modifie une règle : les coûts et les temps sont ceux qu'un humain paie.

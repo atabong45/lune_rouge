@@ -1,4 +1,4 @@
-// Mémoire d'un bot : faits datés et ligne de temps des positions observées (docs/AI_DESIGN.md §5).
+// Mémoire d'un bot : faits datés et ligne de temps des positions observées.
 // Bornée en taille : on garde les faits utiles au raisonnement, pas un journal complet.
 
 /** indice retenu pour les croyances ; un même indice (même id) n'est compté qu'une fois */

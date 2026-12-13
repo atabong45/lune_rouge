@@ -1,5 +1,5 @@
-// Observations (percepts) : ce qu'un bot a perçu, livré par le moteur au moment où il le perçoit
-// (docs/AI_DESIGN.md §4.2). Le moteur décide qui est témoin (règles de vue existantes) ;
+// Observations (percepts) : ce qu'un bot a perçu, livré par le moteur au moment où il le perçoit.
+// Le moteur décide qui est témoin (règles de vue existantes) ;
 // un percept ne contient jamais que ce que ce bot a pu voir ou entendre.
 
 /** sur quoi repose une accusation entendue */

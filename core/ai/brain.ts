@@ -1,4 +1,4 @@
-// Cerveau d'un bot (docs/AI_DESIGN.md §4 à §6).
+// Cerveau d'un bot.
 // Étape 1 : il perçoit (façade + observations envoyées par core/rules.ts), se souvient (memory.ts)
 // et croit (beliefs.ts). Les décisions sont prises dans decide.ts à partir de ces croyances.
 import type { Oracle } from './oracle';

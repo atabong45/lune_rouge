@@ -1,4 +1,4 @@
-// Décisions prises à partir des croyances (docs/AI_DESIGN.md §7, étape 1) :
+// Décisions prises à partir des croyances :
 // vote du Conseil (villageois), vision de la Voyante, tir du Chasseur, proie et zone de chasse des loups,
 // accusations au Conseil, réaction nocturne à un cri. Chaque fonction ne lit que la façade, la mémoire,
 // les croyances et l'Oracle ; le hasard vient du flux du bot.

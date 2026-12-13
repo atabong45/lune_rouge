@@ -1,4 +1,4 @@
-// Indices qu'un bot peut citer (docs/AI_DESIGN.md §12.3) : on classe ce qui pèse contre (ou pour) un joueur
+// Indices qu'un bot peut citer : on classe ce qui pèse contre (ou pour) un joueur
 // par ln(LR) × confiance, et on garde les deux plus lourds pour la phrase. Tout vient de la mémoire du bot.
 import type { Brain } from '../brain';
 import type { Evidence } from './acts';

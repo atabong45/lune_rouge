@@ -1,5 +1,5 @@
 // @ts-nocheck
-/* Lune Rouge — pouvoirs des rôles (docs/ROLES_DESIGN.md, §3) et rencontres (§2.3).
+/* Lune Rouge — pouvoirs des rôles et rencontres.
    Tous les chiffres sont dans core/config/roles.json (« params » de chaque rôle).
    Le moteur (rules.ts) appelle LR.Pow.tick, save, spare, nightStart, dayStart, councilStart, death ;
    les joueurs humains passent par LR.Pow.use (intent « power ») ; LR.Pow.info dit au client ce qui est possible. */

@@ -1,4 +1,4 @@
-// Actes de parole (docs/AI_DESIGN.md §12.1) : bots et humains passent par le même canal.
+// Actes de parole : bots et humains passent par le même canal.
 // Les bots produisent des actes à partir de leurs croyances puis les rendent en texte (render.ts) ;
 // le texte libre des humains est analysé en actes (parser.ts).
 import type { AccuseBasis } from '../percepts';

@@ -1,4 +1,4 @@
-// Dialogue des bots (docs/AI_DESIGN.md §12.2 à §12.5).
+// Dialogue des bots.
 // - chaque bot a des intentions de parole (priorité, échéance, sujet) ;
 // - un ordonnanceur par lieu (Conseil : tout le village ; sinon : la zone) laisse parler un bot à la fois,
 //   avec un délai de réaction humain, et retire ce qui est périmé ;

@@ -1,4 +1,4 @@
-// Ordonnanceur de l'IA (docs/AI_DESIGN.md §15.3).
+// Ordonnanceur de l'IA.
 // - décalage : chaque bot délibère à une phase qui dépend de son identifiant, pour lisser la charge ;
 // - budget en unités de travail déterministes (nombre de délibérations par pas), jamais en millisecondes :
 //   le déroulement d'une partie ne dépend donc pas de la vitesse de la machine ;

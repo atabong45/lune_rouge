@@ -1,4 +1,4 @@
-// Analyseur du tchat humain (docs/AI_DESIGN.md §12.4), sans IA, en trois passes :
+// Analyseur du tchat humain, sans IA, en trois passes :
 // 1. normalisation (minuscules, accents, abréviations courantes du tchat) ;
 // 2. entités : joueurs (correspondance floue), zones, rôles, moments (« cette nuit », « hier »…) ;
 // 3. classification par mots-clés pondérés en actes de parole. Une phrase peut donner plusieurs actes.

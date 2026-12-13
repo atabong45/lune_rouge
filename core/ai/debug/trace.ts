@@ -1,4 +1,4 @@
-// Trace des décisions : un petit anneau par bot, lisible par un humain (docs/AI_DESIGN.md §17.5).
+// Trace des décisions : un petit anneau par bot, lisible par un humain.
 // Ne coûte presque rien : on écrit une ligne seulement quand quelque chose change.
 
 export interface TraceLine { t: number; kind: string; text: string }

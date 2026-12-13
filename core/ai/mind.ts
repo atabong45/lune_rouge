@@ -1,4 +1,4 @@
-// Personnalité et niveau d'un bot (docs/AI_DESIGN.md §14).
+// Personnalité et niveau d'un bot.
 // - Le niveau (Facile, Normal, Difficile) donne une « adresse » entre 0 et 1, qui règle ce que le bot remarque,
 //   combien de temps il s'en souvient, quels indices il sait recouper, son bruit de décision et la coordination
 //   de la meute. Aucune triche : un bot adroit voit la même chose qu'un bot maladroit, il en tire seulement plus.

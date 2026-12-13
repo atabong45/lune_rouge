@@ -1,4 +1,4 @@
-// Survie des bots, étape 3 (docs/AI_DESIGN.md §8 à §11) :
+// Survie des bots, étape 3 :
 // - Utility choisit l'objectif (s'équiper, rentrer avant la nuit, flâner) ;
 // - le planificateur HTN léger (econ.ts) décompose « s'équiper » en trajets, récoltes et crafts réels ;
 // - l'exécuteur joue ces tâches avec une progression, garde le travail en cours quand un combat l'interrompt,
