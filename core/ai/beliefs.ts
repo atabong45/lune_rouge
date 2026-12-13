@@ -44,6 +44,9 @@ export class Beliefs {
       this.finish(inp); return;
     }
     cert[inp.selfId] = -1;
+    // crédibilité : un alibi ou un témoignage vérifié rassure, un mensonge démasqué ruine la parole de l'orateur
+    for (const c of mem.locClaims) if (c.verdict === 'confirmé') cred[c.speaker] = 0.65;
+    for (const c of mem.locClaims) if (c.verdict === 'contredit') cred[c.speaker] = 0.15;
     // crédibilité des sources : visions de voyante vérifiées ou démenties par les rôles révélés
     for (const s of mem.said) {
       if (s.kind !== 'seer' || s.target < 0 || !s.camp) continue;

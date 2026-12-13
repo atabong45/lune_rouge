@@ -2,7 +2,7 @@
 // Chaque méthode est un avantage accordé volontairement (docs/AI_DESIGN.md §4 bis), qu'on peut couper
 // un par un. Le test de fuite (tests/ai.test.ts) vérifie qu'aucun autre chemin n'existe.
 //
-// Étape 1 : A1 à A6 sont branchés (A5 existe mais ne sert qu'à partir de l'étape 2, avec les alibis).
+// A1 à A6 sont branchés (A5 vérifie les alibis du tchat depuis l'étape 2).
 // A7 arrive à l'étape 3. Le hasard de l'Oracle vient du flux du bot (SALT.oracle), jamais de G.rng.
 import type { Game } from '../types';
 import aiCfg from './config/ai.json';
@@ -15,7 +15,8 @@ export const ADVANTAGE_CODES: readonly AdvantageCode[] = ['A1', 'A2', 'A3', 'A4'
 
 export interface ZoneKnowledge { zone: number; biome: string; neighbors: readonly number[] }
 export interface ScentReading { zone: number; villagers: number }
-export interface LocationClaim { zone: number; t: number }
+/** alibi à vérifier : « j'étais en zone Z » pendant la période (jour, nuit ou non) */
+export interface LocationClaim { zone: number; day: number; night: boolean }
 export interface DeathCry { zone: number; t: number }
 
 export class Oracle {
@@ -75,17 +76,35 @@ export class Oracle {
     const lr = rng.range(h.lrMin, h.lrMax), right = !rng.chance(h.wrong), wolf = t.camp === 'loups';
     return wolf === right ? lr : 1 / lr;
   }
-  /** A5 : vérification partielle d'un alibi (« j'étais en zone Z ») : une fois sur deux, le bot « sait »
-   *  si c'est vrai. Les alibis n'arrivent qu'à l'étape 2 : la méthode est prête, rien ne l'appelle encore.
-   *  Faute d'historique des positions côté moteur, on ne vérifie que les affirmations récentes. */
+  /** relevé des positions réelles par période (côté moteur), pour A5 ; appelé environ une fois par seconde */
+  private truth = new Map<string, Map<number, Map<number, number>>>();
+  private lastRecord = -1;
+  record(): void {
+    const G = this.G;
+    if (G.time - this.lastRecord < 1) return;
+    this.lastRecord = G.time;
+    const key = G.dayNum + (G.phase === 'night' ? 'n' : 'd');
+    let m = this.truth.get(key);
+    if (!m) { m = new Map(); this.truth.set(key, m); if (this.truth.size > 6) this.truth.delete(this.truth.keys().next().value as string); }
+    for (const p of G.players) {
+      if (!p.alive || p.transit > 0) continue;
+      let z = m.get(p.id);
+      if (!z) { z = new Map(); m.set(p.id, z); }
+      z.set(p.zone, (z.get(p.zone) || 0) + 1);
+    }
+  }
+  /** A5 : vérification partielle d'un alibi (« j'étais en zone Z cette nuit ») : une fois sur deux, le bot « sait »
+   *  si c'est vrai (le joueur a passé au moins un quart de la période dans cette zone). Rapport de vraisemblance
+   *  0,7 si vrai, 4,0 si faux (E21 / E20), 1 quand l'avantage ne répond pas. */
   claimCheck(botId: number, speaker: number, claim: LocationClaim): number {
     const G = this.G, sp = G.players[speaker];
     if (!this.enabled('A5') || !sp) return 1;
-    const c = aiCfg.claimCheck;
-    if (Math.abs(G.time - claim.t) > c.window) return 1;
-    if (!stream(G, botId, SALT.oracle).chance(c.chance)) return 1;
+    const z = this.truth.get(claim.day + (claim.night ? 'n' : 'd'))?.get(speaker);
+    if (!z) return 1;
+    if (!stream(G, botId, SALT.oracle).chance(aiCfg.claimCheck.chance)) return 1;
     this.uses.A5++;
-    return sp.zone === claim.zone ? 0.7 : 4.0;
+    let tot = 0; for (const [, c] of z) tot += c;
+    return (z.get(claim.zone) || 0) >= 0.25 * tot ? 0.7 : 4.0;
   }
   /** A6 : un bot d'une zone voisine entend le cri d'une victime de la nuit */
   deathCry(botId: number, zone: number): DeathCry | null {

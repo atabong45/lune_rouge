@@ -35,7 +35,9 @@ export const SALT = {
   zoneSpawn: 0x2b9d,
   /** cerveau : délibération, paroles, avantages (étapes suivantes) */
   brain: 0x7c3f,
-  oracle: 0x4e1d
+  oracle: 0x4e1d,
+  /** paroles : choix des phrases, délais de réaction, rythme du Conseil */
+  speech: 0x3a91
 } as const;
 
 /** graine d'un flux : rng(seed ^ (id × 0x9e3779b1) ^ salt), comme le prévoit docs/AI_DESIGN.md §15.5 */

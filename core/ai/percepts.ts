@@ -29,4 +29,11 @@ export type Percept =
   /** vision de la voyante (pour elle seule) : certitude (E02) */
   | { kind: 'vision'; subj: number; camp: 'village' | 'loups' }
   /** cri de mort entendu la nuit dans une zone voisine (avantage A6) */
-  | { kind: 'cry'; zone: number };
+  | { kind: 'cry'; zone: number }
+  /** alibi entendu : X dit avoir été en zone Z pendant la période (jour `day`, de nuit ou non) */
+  | { kind: 'locClaim'; speaker: number; zone: number; day: number; night: boolean }
+  /** X dit avoir vu Y en zone Z pendant la période */
+  | { kind: 'seenReport'; speaker: number; who: number; zone: number; day: number; night: boolean };
+
+/** résultat de la vérification d'un alibi ou d'un témoignage contre sa propre mémoire */
+export type Verdict = 'confirmé' | 'contredit' | '?';

@@ -8,7 +8,8 @@ import { Brain } from './brain';
 import { ADVANTAGE_CODES, Oracle, type Advantages } from './oracle';
 import { guardedPlayers, makeSenses, rawPlayers, type PublicSetup, type Senses } from './senses';
 import { formatTrace, type TraceLine } from './debug/trace';
-import type { Percept } from './percepts';
+import type { Percept, Verdict } from './percepts';
+import { Social } from './social/dialogue';
 import { chooseAccusation, chooseShot, chooseVision, chooseVote, chooseWolfAccusation, chooseWolfTarget, chooseWolfVote, nightReaction } from './decide';
 
 export { Brain } from './brain';
@@ -19,9 +20,11 @@ export { makeRng, SALT } from './rng';
 export { Beliefs } from './beliefs';
 export { Memory } from './memory';
 export type { Percept } from './percepts';
+export { parse, normalize } from './social/parser';
+export type { SpeechAct } from './social/acts';
 
-/** avantages réglables au salon (clés advA2… de la configuration de partie) ; A5 attend les alibis (étape 2) */
-export const LOBBY_ADVANTAGES = ['A2', 'A3', 'A4', 'A6'] as const;
+/** avantages réglables au salon (clés advA2… de la configuration de partie) */
+export const LOBBY_ADVANTAGES = ['A2', 'A3', 'A4', 'A5', 'A6'] as const;
 
 export interface AIOptions {
   /** en test : chaque façade refuse de lire les champs cachés des autres joueurs (LeakError) */
@@ -41,6 +44,8 @@ export class AIController {
   readonly scheduler: AIScheduler;
   readonly oracle: Oracle;
   readonly brains = new Map<number, Brain>();
+  /** dialogue : intentions de parole, rythme, réactions (étape 2) */
+  readonly social: Social;
   private senses = new Map<number, Senses>();
   private setup: PublicSetup;
   private costs = new Float64Array(COST_SAMPLES);
@@ -58,9 +63,10 @@ export class AIController {
     this.oracle = new Oracle(G, adv);
     // le nombre de loups est public (affiché au salon) : on le relève une fois, ici, côté moteur
     this.setup = { wolvesTotal: G.players.filter((p) => p.role === 'loup').length };
+    this.social = new Social(this);
   }
 
-  private sensesOf(id: number): Senses {
+  sensesOf(id: number): Senses {
     let s = this.senses.get(id);
     if (!s) { s = makeSenses(this.G, id, this.setup, this.opts.guard ? guardedPlayers(id) : rawPlayers); this.senses.set(id, s); }
     return s;
@@ -72,10 +78,10 @@ export class AIController {
   }
 
   /** une observation envoyée par les règles (core/rules.ts, perceive) */
-  percept(id: number, pc: Percept): void {
+  percept(id: number, pc: Percept): Verdict | void {
     const p = this.G.players[id];
     if (!p || !p.alive || p.human) return;
-    this.brainOf(id).observe(pc, { t: this.G.time, day: this.G.dayNum, night: this.G.phase === 'night', selfIsWolf: p.role === 'loup' });
+    return this.brainOf(id).observe(pc, { t: this.G.time, day: this.G.dayNum, night: this.G.phase === 'night', selfIsWolf: p.role === 'loup', oracle: this.oracle });
   }
   /** un villageois meurt la nuit : les bots des zones voisines entendent son cri (A6) */
   cry(zone: number): void {
@@ -108,7 +114,9 @@ export class AIController {
       if (p.alive && !p.human) ids.push(p.id);
       else this.scheduler.forget(p.id);
     }
+    this.oracle.record();
     for (const id of this.scheduler.pick(G.time, ids)) this.brainOf(id).deliberate(this.sensesOf(id), this.oracle);
+    this.social.tick();
     const dt = performance.now() - t0;
     this.costs[this.nCost % COST_SAMPLES] = dt; this.nCost++;
     if (dt > this.maxCost) this.maxCost = dt;
@@ -129,7 +137,7 @@ export function installAI(G: Game, opts: AIOptions = {}): AIController {
   const ctl = new AIController(G, opts);
   G.aiCtl = ctl;
   G.hooks.ai = (): void => ctl.step();
-  G.hooks.aiPercept = (id: number, pc: Percept): void => ctl.percept(id, pc);
+  G.hooks.aiPercept = (id: number, pc: Percept): void => { ctl.percept(id, pc); };
   G.hooks.aiCry = (zone: number): void => ctl.cry(zone);
   G.hooks.aiVote = (id: number): number => ctl.vote(id);
   G.hooks.aiSeerPick = (id: number): number | undefined => ctl.vision(id);
@@ -137,6 +145,8 @@ export function installAI(G: Game, opts: AIOptions = {}): AIController {
   G.hooks.aiAccuse = (id: number) => ctl.accuse(id);
   G.hooks.aiWolfTarget = (id: number) => ctl.wolfTarget(id);
   G.hooks.aiNightMove = (id: number): number | undefined => ctl.nightMove(id);
+  G.hooks.aiSpeak = (id: number): boolean => ctl.social.speak(id);
+  G.hooks.aiHear = (id: number, text: string) => ctl.social.hear(id, text);
   return ctl;
 }
 export function aiOf(G: Game): AIController | undefined { return G.aiCtl; }

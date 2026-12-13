@@ -28,8 +28,7 @@
     "lrMax": 1.25
   },
   "claimCheck": {
-    "chance": 0.5,
-    "window": 5
+    "chance": 0.5
   },
   "vote": {
     "loss": 0.9,
@@ -45,5 +44,25 @@
   "cry": {
     "react": 0.7,
     "memory": 20
+  },
+  "social": {
+    "councilGap": [
+      2,
+      4
+    ],
+    "zoneGap": [
+      3,
+      7
+    ],
+    "react": [
+      1.5,
+      4
+    ],
+    "perChar": 0.02,
+    "expire": 12,
+    "topicCap": 2,
+    "humanHold": 1.2,
+    "askChance": 0.45,
+    "alibiChance": 0.3
   }
 }

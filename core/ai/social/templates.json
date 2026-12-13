@@ -1,0 +1,93 @@
+{
+  "_doc": "Phrases des bots (docs/AI_DESIGN.md §12.3). Une clé = un acte de parole ; sous-clés bavard / sec / prudent = personnalité ; « all » sert à tout le monde. Variables : {t} cible, {s} celui à qui on répond, {to} destinataire, {v} victime, {z} zone, {az} « au / à la / aux » + zone, {when} moment (« cette nuit »…), {src} source d'une rumeur. Les phrases évitent d'accorder au genre (on ne le connaît pas).",
+  "accuse": {
+    "sure": {
+      "bavard": ["Je vote contre {t}, et je vais vous dire pourquoi.", "Écoutez-moi bien : {t} est un loup.", "Pour moi, c'est clair comme de l'eau de roche, c'est {t}.", "Aucun doute possible : {t} est un loup-garou.", "Je mettrais ma main au feu que c'est {t}."],
+      "sec": ["{t}. C'est un loup.", "Je vote {t}.", "C'est {t}, aucun doute.", "{t} est un loup."],
+      "prudent": ["Je n'accuse jamais à la légère, mais là, aucun doute : c'est {t}.", "Je pèse mes mots : {t} est un loup.", "Désolé {t}, mais là je ne doute plus."]
+    },
+    "louche": {
+      "bavard": ["Je trouve {t} vraiment louche.", "{t}, tu ne me rassures pas du tout.", "Moi, je me méfie de {t}, et pas qu'un peu.", "Franchement, {t} me paraît bizarre."],
+      "sec": ["{t} est louche.", "Je surveille {t}.", "{t}, explique-toi."],
+      "prudent": ["Je ne voudrais pas me tromper, mais {t} me paraît louche.", "Je peux me tromper, mais je pense à {t}.", "Je garderais un œil sur {t}, à votre place."]
+    },
+    "faible": {
+      "bavard": ["Je n'ai rien de solide, mais {t} m'intrigue.", "C'est juste une impression, mais {t} ne me plaît pas.", "Rien de sûr, hein, mais {t}, je me pose des questions."],
+      "sec": ["Rien de solide. Mais {t}, peut-être.", "Impression : {t}."],
+      "prudent": ["Je n'ai aucune preuve, alors je n'accuse personne. Mais {t} m'intrigue.", "Ce n'est qu'un doute, mais {t} m'inquiète un peu."]
+    }
+  },
+  "evidence": {
+    "E01": ["J'ai vu {t} sous sa forme de loup.", "J'ai vu {t} se transformer, de mes yeux.", "J'ai vu {t} en loup-garou."],
+    "E10": ["{When}, on a retrouvé {v} {az}, et {t} y était.", "{v} a perdu la vie {az} {when}, et j'ai vu {t} là-bas.", "{When}, {t} rôdait {az}, là où {v} a été tué."],
+    "E11": ["{When}, j'ai vu {t} filer vers {z}, là où {v} a perdu la vie.", "{t} a pris la route de {z} {when}, juste avant la mort de {v}."],
+    "E30": ["J'ai vu {t} attaquer {v} sans raison.", "{t} s'en est pris à {v} sans raison, j'étais là."],
+    "E31": ["J'ai vu {t} tuer {v}.", "{t} a tué {v} sous mes yeux."],
+    "E20": ["{t} dit avoir été {az}, mais j'y étais et je n'ai pas vu {t} là-bas.", "L'alibi de {t} ne tient pas : j'étais {az}, et {t} n'y était pas."],
+    "E53": ["{t} raconte des histoires : j'y étais, et ça ne s'est pas passé comme ça.", "Ce que raconte {t} est inventé."],
+    "E52": ["{t} a menti à mon sujet.", "{t} m'accuse alors que je sais que c'est faux."],
+    "E70": ["Quelque chose cloche chez {t}.", "Je ne sens pas {t}."],
+    "V40": ["Au Conseil, {t} a voté contre {v}, qui était du village.", "{t} a voté pour éliminer {v}, qui était du village."],
+    "S42": ["{t} a défendu {v}, et c'était un loup.", "{t} protégeait {v}, un loup-garou."],
+    "S44": ["{t} a accusé {v}, qui était du village.", "{t} s'en est pris à {v} au Conseil, et {v} était du village."],
+    "S51": ["{t} se dit Voyante, mais sa vision sur {v} était fausse.", "La prétendue vision de {t} sur {v} était fausse."],
+    "R": ["{src} a des soupçons sur {t}, et je comprends pourquoi.", "{src} se méfie aussi de {t}."]
+  },
+  "reason": {
+    "E13": ["{t} a passé la nuit avec moi {az}.", "{When}, {t} était avec moi {az}, toute la nuit."],
+    "E21": ["J'ai vu {t} {az} {when}, son alibi tient.", "{t} était bien {az}, j'ai vu {t} de mes yeux."],
+    "E14": ["{t} s'est fait attaquer par un loup, ça ne colle pas.", "Un loup a attaqué {t}, alors je doute."],
+    "V": ["Ma vision le dit : {t} est du village."],
+    "none": ["Tu n'as pas de preuve, {s}.", "On ne vote pas sur une impression, {s}.", "Doucement, {s}. Ça ne prouve rien."]
+  },
+  "defend": {
+    "bavard": ["C'est faux, {s} ! Je n'ai rien fait, moi !", "Pourquoi moi ? Je suis du village, je le jure !", "Tu te trompes complètement, {s}.", "Arrête, {s}, tu n'as aucune preuve contre moi."],
+    "sec": ["Faux.", "Je ne suis pas un loup, {s}.", "Tu te trompes, {s}."],
+    "prudent": ["Je comprends tes doutes, {s}, mais je ne suis pas un loup.", "Réfléchissez avant de voter : je suis du village.", "Je n'ai rien à cacher, {s}."]
+  },
+  "liar": ["Tu mens, {s} ! Je n'ai jamais changé de forme.", "C'est toi qui mens, {s}. Pourquoi inventer ça ?", "Mensonge ! {s} essaie de vous manipuler."],
+  "vouch": {
+    "bavard": ["Je me porte garant de {t}, vraiment.", "{t} est des nôtres, aucun doute."],
+    "sec": ["{t} est clean.", "Laissez {t} tranquille."],
+    "prudent": ["Je crois {t}, pour l'instant."]
+  },
+  "claimLocation": {
+    "night": ["{When}, j'étais {az}.", "J'ai passé la nuit {az}.", "Moi ? {Az}, toute la nuit.", "{When} ? J'étais {az}, tranquille."],
+    "day": ["{When}, j'étais {az}.", "J'ai passé la journée {az}."],
+    "lie": ["{When}, j'étais {az}, loin de tout ça.", "Moi j'étais {az}, je n'ai rien vu."]
+  },
+  "askLocation": {
+    "one": ["{t}, tu étais où {when} ?", "Dis-nous, {t} : tu étais où {when} ?", "{t}, {when}, tu faisais quoi ?", "Et toi, {t}, {when}, tu étais où ?"],
+    "all": ["Où étiez-vous tous {when} ?", "Chacun dit où il était {when}, d'accord ?"]
+  },
+  "reportSeen": ["J'ai vu {t} {az} {when}.", "{When}, j'ai croisé {t} {az}.", "Pour info, {t} était {az} {when}."],
+  "agree": {
+    "accuse": ["Je confirme, {t} est louche.", "D'accord avec {s}.", "{s} a raison.", "Pareil, {t} ne m'inspire pas confiance."],
+    "claim": ["C'est vrai, {t} était bien {az}.", "Je confirme ce que dit {s}."],
+    "report": ["C'est vrai, j'ai vu {t} là-bas aussi.", "Je confirme ce que dit {s}."],
+    "defend": ["D'accord avec {s}, {t} n'y est pour rien.", "Je pense pareil que {s}."],
+    "reason": ["Je confirme.", "{s} a raison.", "Exactement."]
+  },
+  "disagree": {
+    "accuse": ["Non, {s}.", "Je ne suis pas d'accord, {s}.", "Attends, {s}."],
+    "claim": ["Tu mens, {s}. J'étais {az} {when}, et tu n'y étais pas.", "Faux, {s} : j'étais {az}, et je n'ai pas vu {s} là-bas."],
+    "report": ["Faux, j'étais {az} et {t} n'y était pas.", "Non, {s}, {t} n'était pas {az}, j'y étais."],
+    "reportMe": ["Faux, {s} ! Je n'étais pas {az}.", "N'importe quoi, {s}, je n'ai jamais mis les pieds {az} {when}."],
+    "defend": ["Je ne suis pas d'accord, {s}.", "Ne défends pas {t} trop vite, {s}."]
+  },
+  "greet": ["Salut {to} !", "Bonjour {to}.", "Hé, {to} !", "Salut !"],
+  "clarify": ["Tu peux préciser, {to} ?", "Je ne comprends pas, {to}. Tu veux dire quoi ?", "Comment ça, {to} ?"],
+  "noInfo": ["Rien vu de suspect pour l'instant.", "Aucune idée, désolé.", "Je cherche encore.", "Rien de mon côté."],
+  "help": { "come": ["J'arrive, {to} !", "Tiens bon, on vient !"], "far": ["Je suis trop loin, désolé !"] },
+  "role": {
+    "doubt": ["C'est ce que dirait un loup.", "Moi aussi, figure-toi.", "Noté."],
+    "confess": ["Quoi ?!", "Vous avez entendu ça ?", "Il fallait le dire plus tôt !"],
+    "seer": ["On te croit, {to}... pour l'instant.", "Alors dis-nous qui est le loup !"]
+  },
+  "ambient": {
+    "bavard": ["Je n'ai rien vu de suspect pour l'instant.", "Restons groupés ce soir.", "Il faut s'équiper avant la nuit !", "Quelqu'un a trouvé du fer ?", "Les loups sont parmi nous...", "Je n'aime pas quand quelqu'un part seul.", "On se retrouve au village avant la nuit ?"],
+    "sec": ["Restez groupés.", "Équipez-vous.", "Méfiance."],
+    "prudent": ["Gardez un œil sur vos voisins.", "Qui a déjà une épée ?", "Ne partez pas seuls cette nuit."]
+  },
+  "when": { "tonight": "cette nuit", "lastNight": "la nuit dernière", "today": "aujourd'hui", "yesterday": "hier" }
+}

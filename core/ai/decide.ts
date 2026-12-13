@@ -96,7 +96,7 @@ export function chooseWolfTarget(brain: Brain, s: Senses, oracle: Oracle, rng: R
     }
     // un témoin survivant pourrait dire qu'il m'a vu ici : on préfère une proie seule, quitte à aller la flairer ailleurs
     if (here.length === 1) return { id: best, zone: me.zone };
-    const alt = scentZone(s, oracle, rng, me.zone, true);
+    const alt = scentZone(s, oracle, rng, me.zone, true, brain);
     return alt >= 0 ? { id: -1, zone: alt } : { id: best, zone: me.zone };
   }
   // une menace (voyante annoncée, accusateur de la meute) vue récemment pas trop loin : on va la chercher
@@ -107,7 +107,7 @@ export function chooseWolfTarget(brain: Brain, s: Senses, oracle: Oracle, rng: R
     if (ls.zone === me.zone || s.neighbors(me.zone).includes(ls.zone)) { hunt = ls.zone; huntV = v; }
   }
   if (hunt >= 0 && hunt !== me.zone) return { id: -1, zone: hunt };
-  const z = scentZone(s, oracle, rng, me.zone);
+  const z = scentZone(s, oracle, rng, me.zone, false, brain);
   if (z >= 0) return { id: -1, zone: z };
   // sans flair : on rôde au hasard vers une zone voisine
   const nb = s.neighbors(me.zone);
@@ -115,8 +115,10 @@ export function chooseWolfTarget(brain: Brain, s: Senses, oracle: Oracle, rng: R
 }
 
 /** zone voisine où le flair sent des villageois isolés (1 ou 2 de préférence) ; -1 si rien */
-function scentZone(s: Senses, oracle: Oracle, rng: Rng, here: number, aloneOnly = false): number {
-  const sc = oracle.wolfScent(s.selfId).filter((r) => r.zone !== here && r.villagers > 0 && (!aloneOnly || r.villagers === 1));
+function scentZone(s: Senses, oracle: Oracle, rng: Rng, here: number, aloneOnly = false, brain?: Brain): number {
+  const all = oracle.wolfScent(s.selfId);
+  if (brain && s.phase === 'night') brain.noteScent(s.dayNum, all);
+  const sc = all.filter((r) => r.zone !== here && r.villagers > 0 && (!aloneOnly || r.villagers === 1));
   if (!sc.length) return -1;
   let best = -1, bestV = -1;
   for (const r of sc) {

@@ -369,10 +369,12 @@ import './world';
         G.say(b.id, '🔮 Je suis la Voyante ! J\'ai vu que ' + wolf.name + ' est un loup-garou !', 'claim');
         al.forEach(function (v) { if (!v.human && v.camp !== 'loups' && v.id !== b.id && G.rng() < 0.7) addSus(v, wolf.id, 8); });
         perceiveAll(G, al, { kind: 'seerClaim', speaker: b.id, target: wolf.id, camp: 'loups' }, b.id);
+        var cc = false;
         al.forEach(function (w) {
-          if (w.camp === 'loups' && !w.human && G.rng() < 0.6) {
+          if (w.camp === 'loups' && !w.human && !cc && G.rng() < 0.6) {
+            cc = true;
             G.speechQ.push({ t: G.rng.range(3, 10), id: w.id, fn: function () {
-              G.say(w.id, 'Ne l\'écoutez pas, ' + b.name + ' ment ! C\'est elle la louve !', 'chat');
+              G.say(w.id, 'Ne l\'écoutez pas, ' + b.name + ' ment ! Le loup, c\'est ' + b.name + ' !', 'chat');
               al.forEach(function (v) { if (!v.human && v.camp !== 'loups' && G.rng() < 0.3) addSus(v, b.id, 3); });
               perceiveAll(G, al, { kind: 'accuse', speaker: w.id, target: b.id, basis: 'saw' }, w.id);
             } });
@@ -381,6 +383,7 @@ import './world';
         return;
       }
     }
+    if (G.hooks.aiSpeak && G.hooks.aiSpeak(b.id)) return;     // l'IA parle (core/ai/social : accusations argumentées, alibis)
     if (b.camp === 'loups') {
       var vill = others.filter(function (p) { return p.camp !== 'loups'; });
       if (vill.length && G.rng() < (glob ? 0.55 : 0.25) && G.dayNum > 1) {
@@ -507,7 +510,8 @@ import './world';
   }
   function startNight(G) {
     G.phase = 'night'; G.phaseT = G.cfg.nightLen;
-    G.players.forEach(function (p) { p.safeT = 3; });      // trois secondes de répit à la sortie du Conseil G.inspected = false; G.players.forEach(function (p) { p.inspected = false; }); G.nightDeaths = []; G.council = null;
+    G.players.forEach(function (p) { p.safeT = 3; });      // trois secondes de répit à la sortie du Conseil
+    G.inspected = false; G.players.forEach(function (p) { p.inspected = false; }); G.nightDeaths = []; G.council = null;
     G.nightQuota = Math.max(1, Math.ceil(alive(G).filter(function (p) { return p.camp === 'loups'; }).length * R.QUOTA_K)); G.nightKills = 0;
     G.fights = []; G.dayMurders = 0;
     G.players.forEach(function (p) { p.assist = -1; if (p.ai) { p.ai.fleeT = 0; p.ai.fleeFrom = -1; } });
@@ -852,6 +856,25 @@ import './world';
     var n = norm(text), al = alive(G), L = al.filter(function (p) { return !p.human && p.transit <= 0 && (glob || p.zone === h.zone); });
     if (!L.length) return 'alone';
     function reply(b, txt, d) { G.speechQ.push({ t: d || rng.range(1.2, 3.2), id: b.id, fn: function () { G.say(b.id, txt, 'chat'); } }); }
+    if (G.hooks.aiHear) {
+      // l'IA analyse la phrase en actes de parole (core/ai/social/parser.ts) et fait réagir les bots ;
+      // ici, seulement les effets de règle : appel à l'aide, déclaration de Voyante (et contre-déclaration de la vraie)
+      var acts = G.hooks.aiHear(h.id, text) || [];
+      acts.forEach(function (a) {
+        if (a.k === 'callHelp') L.forEach(function (v) { if (v.camp !== 'loups' && v.zone === h.zone) { v.ai.helpT = 14; v.ai.helpId = h.id; } });
+        if (a.k === 'claimRole' && a.role === 'voyante' && !G.claims[h.id]) {
+          G.claims[h.id] = true;
+          var real0 = L.filter(function (p) { return p.role === 'voyante'; })[0];
+          if (real0 && h.role !== 'voyante') {
+            real0.claimed = true; G.claims[real0.id] = true; reply(real0, 'Menteur ! C\'est moi la Voyante !');
+            perceiveAll(G, L, { kind: 'seerClaim', speaker: real0.id, target: -1, camp: '' }, real0.id);
+            perceiveAll(G, L, { kind: 'accuse', speaker: real0.id, target: h.id, basis: 'saw' }, real0.id);
+          }
+        }
+        if (a.k === 'accuse' && G.players[a.target] && G.players[a.target].camp === 'loups') h.marked = true;
+      });
+      return true;
+    }
     var named = al.filter(function (p) { return !p.human && n.indexOf(norm(p.name)) >= 0; }), t = named[0], m;
     var vill = L.filter(function (p) { return p.camp !== 'loups'; }), any = rng.pick(L);
     h.accT = h.accT || {};

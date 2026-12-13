@@ -3,10 +3,10 @@
 // et croit (beliefs.ts). Les décisions sont prises dans decide.ts à partir de ces croyances.
 import type { Oracle } from './oracle';
 import type { Senses } from './senses';
-import type { Percept } from './percepts';
+import type { Percept, Verdict } from './percepts';
 import aiCfg from './config/ai.json';
 import { TraceRing } from './debug/trace';
-import { Memory } from './memory';
+import { Memory, periodKey } from './memory';
 import { Beliefs } from './beliefs';
 
 export type BrainMode = 'observe' | 'believe';
@@ -32,15 +32,22 @@ export class Brain {
   private hunchDay = -1;
   private hunchesToday = 0;
   private hunched = new Set<number>();
+  /** pour un loup : villageois flairés par zone pendant une nuit (A3), le plus haut relevé ; sert à choisir un faux alibi */
+  readonly scent = new Map<number, Map<number, number>>();
+  noteScent(night: number, readings: readonly { zone: number; villagers: number }[]): void {
+    let m = this.scent.get(night);
+    if (!m) { m = new Map(); this.scent.set(night, m); if (this.scent.size > 3) this.scent.delete(this.scent.keys().next().value as number); }
+    for (const r of readings) m.set(r.zone, Math.max(m.get(r.zone) ?? 0, r.villagers));
+  }
   /** pour un loup : ceux qui l'ont vu sous sa forme de loup (il les voyait aussi) */
   readonly exposedTo = new Set<number>();
 
   constructor(readonly id: number, traceSize: number) { this.trace = new TraceRing(traceSize); }
 
   /** une observation transmise par les règles du jeu ; on ne garde que ce qui sert au raisonnement */
-  observe(pc: Percept, ctx: { t: number; day: number; night: boolean; selfIsWolf: boolean }): void {
+  observe(pc: Percept, ctx: { t: number; day: number; night: boolean; selfIsWolf: boolean; oracle?: Oracle }): Verdict | void {
     const m = this.mem, me = this.id, { t, day } = ctx;
-    const fact = (id: string, subj: number, lr: number, code: string, src = -1, cert: -1 | 0 | 1 = 0, extra: { refVic?: number; lrIfWolf?: number } = {}): void => {
+    const fact = (id: string, subj: number, lr: number, code: string, src = -1, cert: -1 | 0 | 1 = 0, extra: { refVic?: number; lrIfWolf?: number; zone?: number } = {}): void => {
       if (subj === me && src < 0) return;
       if (m.addFact({ id, subj, lr, cert, src, code, t, day, ...extra })) this.trace.push(t, 'indice', code + ' sur ' + subj + (src >= 0 ? ' (dit par ' + src + ')' : ''));
     };
@@ -58,8 +65,8 @@ export class Brain {
         if (!pc.night) break;
         m.nightDeaths.push({ subj: pc.subj, zone: pc.zone, day: pc.day });
         // E10 : vu dans la zone du meurtre cette nuit-là ; E11 : parti vers cette zone cette nuit-là
-        for (const [id] of m.seen) if (id !== pc.subj && m.seenInZoneAtNight(id, pc.zone, pc.day)) fact('E10:' + id + ':' + pc.day, id, 1.8, 'E10');
-        for (const d of m.departures) if (d.night && d.day === pc.day && d.to === pc.zone && d.subj !== pc.subj) fact('E11:' + d.subj + ':' + pc.day, d.subj, 1.6, 'E11');
+        for (const [id] of m.seen) if (id !== pc.subj && m.seenInZoneAtNight(id, pc.zone, pc.day)) fact('E10:' + id + ':' + pc.day, id, 1.8, 'E10', -1, 0, { refVic: pc.subj, zone: pc.zone });
+        for (const d of m.departures) if (d.night && d.day === pc.day && d.to === pc.zone && d.subj !== pc.subj) fact('E11:' + d.subj + ':' + pc.day, d.subj, 1.6, 'E11', -1, 0, { refVic: pc.subj, zone: pc.zone });
         break;
       }
       case 'left': m.noteDeparture({ subj: pc.subj, from: pc.from, to: pc.to, t, day, night: ctx.night }); break;
@@ -88,7 +95,45 @@ export class Brain {
         this.pendingCry = { zone: pc.zone, t };
         this.trace.push(t, 'cri', 'entendu en zone ' + pc.zone);
         break;
+      case 'locClaim': return this.checkClaim(pc.speaker, pc.speaker, pc.zone, pc.day, pc.night, t, ctx.oracle);
+      case 'seenReport': return this.checkClaim(pc.speaker, pc.who, pc.zone, pc.day, pc.night, t, ctx.oracle);
     }
+  }
+
+  /** vérifie « `who` était en zone `zone` pendant la période », dit par `speaker` (§12.5) :
+   *  confirmé si j'y étais et l'y ai vu, contredit si j'y étais longtemps sans l'y voir (ou si je l'ai vu ailleurs),
+   *  sinon invérifiable ; l'avantage A5 tranche alors une fois sur deux. */
+  private checkClaim(speaker: number, who: number, zone: number, day: number, night: boolean, t: number, oracle?: Oracle): Verdict {
+    const m = this.mem, me = this.id, P = periodKey(day, night), report = speaker !== who;
+    if (speaker === me) return '?';
+    const mine = m.ticks(P, me), here = m.ticks(P, me, zone);
+    let v: Verdict = '?';
+    if (who === me) v = mine >= 2 ? (here > 0 ? 'confirmé' : 'contredit') : '?';
+    else if (mine >= 3) {
+      const sawThere = m.ticks(P, who, zone), sawElse = m.ticks(P, who) - sawThere;
+      if (sawThere > 0) v = 'confirmé';
+      else if (here >= 3 && here >= 0.6 * mine) v = 'contredit';
+      else if (sawElse >= 3 && sawElse >= 0.6 * mine) v = 'contredit';
+    }
+    if (v === '?' && who !== me && oracle && oracle.enabled('A5')) {
+      const lr = oracle.claimCheck(me, who, { zone, day, night });
+      if (lr < 1) v = 'confirmé'; else if (lr > 1) v = 'contredit';
+    }
+    m.noteLocClaim({ speaker, zone, period: P, t, verdict: v, who });
+    const tag = (report ? 'témoignage de ' + speaker + ' sur ' + who : 'alibi de ' + speaker) + ' en zone ' + zone + ' : ' + v;
+    this.trace.push(t, 'alibi', tag);
+    if (report) {
+      // témoignage : faux, c'est l'orateur qui ment ; vrai et sur le lieu d'un meurtre, c'est un indice contre `who`
+      if (v === 'contredit') { if (m.addFact({ id: 'E53:' + speaker + ':' + who + ':' + P, subj: speaker, lr: who === me ? 3.0 : 2.0, cert: 0, src: -1, code: 'E53', t, day, zone })) return v; }
+      else if (night && who !== me && m.nightDeaths.some((d) => d.day === day && d.zone === zone && d.subj !== who)) {
+        const vic = m.nightDeaths.find((d) => d.day === day && d.zone === zone)?.subj;
+        m.addFact({ id: 'E10:' + who + ':' + day + (v === 'confirmé' ? '' : ':' + speaker), subj: who, lr: 1.8, cert: 0, src: v === 'confirmé' ? -1 : speaker, code: 'E10', t, day, zone, refVic: vic });
+      }
+      return v;
+    }
+    if (v === 'contredit') m.addFact({ id: 'E20:' + speaker + ':' + P, subj: speaker, lr: 4.0, cert: 0, src: -1, code: 'E20', t, day, zone });
+    else if (v === 'confirmé') m.addFact({ id: 'E21:' + speaker + ':' + P, subj: speaker, lr: 0.7, cert: 0, src: -1, code: 'E21', t, day, zone });
+    return v;
   }
 
   /** remet les croyances à jour (paresseux : ne recalcule que si la mémoire ou les vivants ont changé) */
@@ -123,6 +168,10 @@ export class Brain {
       this.lastSeen = key;
     }
     for (const id of here) this.mem.noteSeen(id, me.zone, t, s.dayNum, night);
+    // présences de la période (pour vérifier les alibis) : soi-même compris
+    const P = periodKey(s.dayNum, night);
+    this.mem.notePresence(P, this.id, me.zone);
+    for (const id of here) this.mem.notePresence(P, id, me.zone);
     if (me.form === 'wolf') { const pack = s.packMates; for (const id of here) if (!pack.includes(id)) this.exposedTo.add(id); }
     if (night) { this.nightTicks++; for (const id of here) this.nightObs.set(id, (this.nightObs.get(id) || 0) + 1); }
     // A4 : intuition, au plus quelques fois par jour, sur les gens qu'on croise
@@ -150,6 +199,6 @@ export class Brain {
     if (!deaths.length || deaths.some((d) => d.zone === myZone)) return;
     const stayed = [...this.nightObs].filter(([, c]) => c >= 0.75 * this.nightTicks).map(([id]) => id);
     if (stayed.length < 2) return;
-    for (const id of stayed) this.mem.addFact({ id: 'E13:' + id + ':' + night, subj: id, lr: 0.6, cert: 0, src: -1, code: 'E13', t: 0, day: night + 1 });
+    for (const id of stayed) this.mem.addFact({ id: 'E13:' + id + ':' + night, subj: id, lr: 0.6, cert: 0, src: -1, code: 'E13', t: 0, day: night + 1, zone: myZone });
   }
 }

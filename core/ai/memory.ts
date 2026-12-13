@@ -15,10 +15,17 @@ export interface Fact {
   code: string; t: number; day: number;
   /** pour une agression ou un meurtre : la victime ; si on apprend qu'elle était loup, le LR devient lrIfWolf */
   refVic?: number; lrIfWolf?: number;
+  /** zone dont parle l'indice (lieu du meurtre, alibi…), pour pouvoir le citer en argument */
+  zone?: number;
 }
 
 export interface Sighting { t: number; zone: number; day: number; night: boolean }
 export interface Departure { subj: number; from: number; to: number; t: number; day: number; night: boolean }
+/** clé d'une période : « 3n » pour la nuit du jour 3, « 3d » pour la journée du jour 3 */
+export const periodKey = (day: number, night: boolean): string => day + (night ? 'n' : 'd');
+/** alibi entendu : X dit avoir été en zone Z pendant une période */
+export interface LocClaim { speaker: number; zone: number; period: string; t: number; verdict: 'confirmé' | 'contredit' | '?'; /** de qui parle-t-on (l'orateur lui-même pour un alibi) */ who: number }
+
 export interface Said { speaker: number; target: number; kind: 'accuse' | 'vouch' | 'seer'; camp?: string; day: number; t: number }
 
 const TIMELINE = 12;
@@ -37,7 +44,40 @@ export class Memory {
   readonly nightDeaths: { subj: number; zone: number; day: number }[] = [];
   /** cris de mort entendus (avantage A6) */
   readonly cries: { zone: number; t: number; day: number }[] = [];
+  /** présences : période → joueur (soi compris) → zone → nombre de délibérations où on l'y a vu */
+  readonly presence = new Map<string, Map<number, Map<number, number>>>();
+  /** alibis entendus */
+  readonly locClaims: LocClaim[] = [];
   version = 0;
+
+  /** compte une présence (une délibération) ; on garde les 6 dernières périodes */
+  notePresence(period: string, id: number, zone: number): void {
+    let p = this.presence.get(period);
+    if (!p) {
+      p = new Map(); this.presence.set(period, p);
+      if (this.presence.size > 6) this.presence.delete(this.presence.keys().next().value as string);
+    }
+    let z = p.get(id);
+    if (!z) { z = new Map(); p.set(id, z); }
+    z.set(zone, (z.get(zone) || 0) + 1);
+  }
+  /** nombre de délibérations où `id` a été vu en zone `zone` (toutes zones si zone < 0) pendant la période */
+  ticks(period: string, id: number, zone = -1): number {
+    const z = this.presence.get(period)?.get(id);
+    if (!z) return 0;
+    if (zone >= 0) return z.get(zone) || 0;
+    let n = 0; for (const [, c] of z) n += c;
+    return n;
+  }
+  /** zone où l'on a le plus vu `id` pendant la période, avec la part du temps observé ; zone -1 si jamais vu */
+  mainZone(period: string, id: number): { zone: number; share: number } {
+    const z = this.presence.get(period)?.get(id);
+    if (!z) return { zone: -1, share: 0 };
+    let best = -1, bc = 0, tot = 0;
+    for (const [zone, c] of z) { tot += c; if (c > bc || (c === bc && zone < best)) { bc = c; best = zone; } }
+    return { zone: best, share: tot ? bc / tot : 0 };
+  }
+  noteLocClaim(c: LocClaim): void { this.locClaims.push(c); if (this.locClaims.length > 60) this.locClaims.shift(); this.version++; }
 
   addFact(f: Fact): boolean {
     if (this.facts.has(f.id)) return false;

@@ -31,7 +31,7 @@
 - `core/room.ts` : une partie = une `Room` (moteur `G` + `ZoneSim` par zone occupée par un humain). Autoritaire.
   Le client envoie des intentions, la Room valide ; chaque joueur a sa propre file de messages (vue filtrée).
 - `core/zonesim.ts` : simulation détaillée d'une zone (collisions, bots visibles, animaux, récolte, réapparitions).
-- `core/ai/` : IA des bots en cours de construction (`docs/AI_DESIGN.md`, plan au §16) ; `tests/ai.test.ts` vérifie l'absence de fuite d'information, `tests/ai-beliefs.test.ts` les croyances et les avantages (étape 1 faite).
+- `core/ai/` : IA des bots en cours de construction (`docs/AI_DESIGN.md`, plan au §16) ; `tests/ai.test.ts` vérifie l'absence de fuite d'information, `tests/ai-beliefs.test.ts` les croyances et les avantages, `tests/ai-social.test.ts` le tchat (étapes 1 et 2 faites ; prochaine : étape 4, les loups).
 - Solo = même Room, exécutée dans le navigateur (`client/src/host.ts` : LocalHost) ; multi = même protocole par WebSocket (RemoteHost).
 - Le client garde un miroir `G` (forme proche de l'ancien `G`) pour que `ui.ts` change peu.
 - Le serveur envoie le graphe des zones et le contenu de zone (arbres, minerais...) : le client ne les régénère pas (arrondis différents selon les navigateurs).
