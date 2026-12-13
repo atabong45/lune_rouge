@@ -1,0 +1,18 @@
+{
+  "_doc": "Mini-guide : un seul conseil à la fois, sous la barre de vie. Les règles sont lues dans l'ordre : la première dont toutes les conditions sont vraies s'affiche. Champs : when = conditions (toutes vraies), camp = village ou loups (facultatif), text = le conseil. Conditions possibles : assembly, day, dayStart, councilSoon, council, nightStart, night, lowHp, wolfForm, humanForm, noWeapon, noArmor, armorBelowFer, armorBelowDiamant, noFood.",
+  "rules": [
+    { "id": "lowhp", "when": ["lowHp", "noFood"], "text": "Tes PV sont bas et tu n'as rien à manger : éloigne-toi du danger et cherche des baies ou du gibier." },
+    { "id": "lowhpEat", "when": ["lowHp"], "text": "Tes PV sont bas : mange quelque chose (🍖) et évite le combat." },
+    { "id": "assembly", "when": ["assembly"], "text": "Assemblée : lis ton rôle (en haut à gauche). Les portes s'ouvrent ensuite." },
+    { "id": "council", "when": ["council"], "text": "Conseil : écoute les accusations, puis vote contre celui que tu soupçonnes." },
+    { "id": "councilSoonWolf", "when": ["councilSoon"], "camp": "loups", "text": "Conseil dans moins d'une minute, puis la nuit : prépare une défense et repère une proie isolée." },
+    { "id": "councilSoon", "when": ["councilSoon"], "camp": "village", "text": "Conseil dans moins d'une minute, puis la nuit : pense à ton vote et rapproche-toi des autres." },
+    { "id": "huntStart", "when": ["nightStart", "humanForm"], "camp": "loups", "text": "C'est la nuit : transforme-toi (🐺) loin des regards et chasse un villageois isolé." },
+    { "id": "hunt", "when": ["night", "wolfForm"], "camp": "loups", "text": "Chasse : vise un villageois seul, et fuis si un groupe arrive." },
+    { "id": "nightVillage", "when": ["night"], "camp": "village", "text": "Nuit : reste en groupe, les loups attaquent les isolés. Roule (esquive) quand une griffe se lève." },
+    { "id": "weapon", "when": ["day", "noWeapon"], "text": "Ramasse des branches et des cailloux, puis fabrique une épée (🎒 Sac → Fabriquer)." },
+    { "id": "armorCu", "when": ["day", "noArmor"], "text": "Mine du cuivre et fabrique une armure en cuivre : elle absorbe une partie des coups." },
+    { "id": "armorFe", "when": ["day", "armorBelowFer"], "text": "Cherche du fer pour une armure plus solide (les rochers gris, avec une pioche)." },
+    { "id": "armorDi", "when": ["day", "armorBelowDiamant"], "text": "Cherche du diamant : c'est la meilleure armure avant la nuit." }
+  ]
+}

@@ -192,7 +192,7 @@ import '../../core/index';
         }
         if (s.roll >= 0) { flipX = s.roll * PI * 2; hy -= 0.22; lLx = lRx = -1.5; kL = kR = 2.1; spx = 0.9; aLx = aRx = -0.9; eL = eR = -1.7; hdx = 0.4; k = 1; }
         if (s.hurt > 0) { spx -= 0.5 * s.hurt; hdx -= 0.4 * s.hurt; aLz += 0.7 * s.hurt; aRz -= 0.7 * s.hurt; }
-        if (s.dead) { flipX = -1.5; flipY = 0.25; }
+        if (s.dead) { var df = ease(Math.min(1, s.dead)); flipX = -1.5 * df; flipY = 0.6 - 0.35 * df; k = Math.max(k, 0.35); }
         hips.position.y += (hy - hips.position.y) * Math.min(1, k * 1.4);
         ap(hips, 0, hipY, 0, k); ap(spine, spx, spy, spz, k);
         ap(legL, lLx, 0, 0, k); ap(legR, lRx, 0, 0, k); ap(legL.userData.bend, kL, 0, 0, k); ap(legR.userData.bend, kR, 0, 0, k);
@@ -304,7 +304,7 @@ import '../../core/index';
         ap(armL, aLx, 0, aLz, k); ap(armR, aRx, 0, aRz, k); ap(armL.userData.bend, eL, 0, 0, k); ap(armR.userData.bend, eR, 0, 0, k);
         ap(tail, tx, ty, 0, k); tl2.rotation.y = Math.sin(t * 3.1 - 0.8) * 0.4; tl3.rotation.y = Math.sin(t * 3.1 - 1.6) * 0.4;
         earL.rotation.x = -0.3 + Math.sin(t * 1.3) * 0.08; earR.rotation.x = -0.3 + Math.cos(t * 1.1) * 0.08;
-        root.rotation.z = s.dead ? 1.5 : (s.bank || 0);
+        root.rotation.z = s.dead ? 1.5 * ease(Math.min(1, s.dead)) : (s.bank || 0);
       }
     };
     return w;

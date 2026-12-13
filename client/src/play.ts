@@ -75,7 +75,13 @@ import './render';
       if (LR.UI) LR.UI.onOver();
     }
   };
-  function markDead(id) { var p = G.players[id]; if (p && p.alive) { p.alive = false; var e = ents && ents.pl[id]; if (e) removeEnt(e); if (id === me.id) { me.alive = false; } } }
+  // anim : la mort vient d'arriver sous nos yeux, le corps tombe avant de disparaître
+  function markDead(id, anim) {
+    var p = G.players[id]; if (!p || !p.alive) return;
+    p.alive = false; var e = ents && ents.pl[id];
+    if (e) { if (anim && id !== me.id) { e.dying = 0; e.sprite.visible = false; } else removeEnt(e); }
+    if (id === me.id) { me.alive = false; }
+  }
   function onSnap(m) {
     var ph = G.phase;
     G.phase = m.ph; G.phaseT = m.pt; G.dayNum = m.d; G.time = m.tm; G.brumeNext = m.bn || []; G.hunter = m.hu >= 0 ? { id: m.hu } : null;
@@ -91,11 +97,12 @@ import './render';
     var seen = {}, i, r, e;
     for (i = 0; i < m.pl.length; i++) {
       r = m.pl[i]; var p = G.players[r[0]]; if (!p) continue;
-      seen[r[0]] = true; e = ents.pl[r[0]] || addEnt(p, r);
+      seen[r[0]] = true; if (ents.pl[r[0]] && ents.pl[r[0]].dying >= 0) continue;
+      e = ents.pl[r[0]] || addEnt(p, r);
       e.tx = r[1]; e.tz = r[2]; e.tyaw = r[3]; e.fl = r[4]; e.miss = 0; snap(e, r[1], r[2], r[3]);
       p.x = r[1]; p.z = r[2]; p.zone = zone.id; p.hp = r[5]; p.maxHp = 100; p.form = r[6] ? 'wolf' : 'human'; p.gear = [r[7], r[8], r[9], r[10]]; p.weapon = r[11];
     }
-    for (var id in ents.pl) if (!seen[id]) { e = ents.pl[id]; e.miss++; if (e.miss > 3) { e.p.zone = -1; removeEnt(e); } }
+    for (var id in ents.pl) if (!seen[id]) { e = ents.pl[id]; if (e.dying >= 0) continue; e.miss++; if (e.miss > 3) { e.p.zone = -1; removeEnt(e); } }
     seen = {};
     for (i = 0; i < m.an.length; i++) {
       r = m.an[i]; seen[r[0]] = true; e = ents.an[r[0]] || addAnimal(r);
@@ -121,10 +128,14 @@ import './render';
     if (k === 'witness') { toast('🐺 ' + G.players[e.id].name + ' est un loup-garou !', 'alert'); return; }
     if (k === 'vote' || k === 'over') return;
     if (k === 'death') {
-      if (rt && e.zone === zone.id) { FX.burst(e.x, T.height(e.x, e.z) + 1, e.z, { n: 22, colors: [0x555a66, 0x2a2d36, 0xffffff], speed: 3, up: 3.5, size: 0.24, life: 0.9 }); Sfx.at('poof', Math.hypot(e.x - me.x, e.z - me.z)); }
-      var wasMe = e.id === me.id && me.alive;
-      markDead(e.id);
-      if (wasMe) { Sfx.play('death'); FX.shake(0.9); gather = null; if (LR.UI) LR.UI.onDeath(e.cause); }
+      var wasMe = e.id === me.id && me.alive, here = rt && e.zone === zone.id, dd = here ? Math.hypot(e.x - me.x, e.z - me.z) : 99;
+      if (here) {
+        FX.burst(e.x, T.height(e.x, e.z) + 1.1, e.z, { n: 16, colors: [0xb3242a, 0x6e1016, 0xffd0c0], speed: 3.2, up: 3, size: 0.13, life: 0.7 });
+        Sfx.at('death', dd, 0.25);
+        if (!wasMe && dd < 16 && me.alive) { FX.stop(0.1); FX.shake(0.3); FX.haptic(30); }      // une mort tout près : un temps d'arrêt
+      }
+      markDead(e.id, here);
+      if (wasMe) { Sfx.play('death'); FX.shake(0.9); FX.stop(0.15); FX.haptic(150); gather = null; if (LR.UI) LR.UI.onDeath(e.cause); }
       return;
     }
     if (!rt) return;
@@ -381,7 +392,16 @@ import './render';
   function updateEnts(dt) {
     var night = G.phase === 'night', v = viewPos();
     for (var id in ents.pl) {
-      var e = ents.pl[id], p = e.p, moved = glide(e, dt), fl = e.fl, wolf = p.form === 'wolf';
+      var e = ents.pl[id], p = e.p;
+      if (e.dying >= 0) {
+        // le corps s'effondre, reste un instant au sol, puis part en fumée
+        e.dying += dt;
+        var mdd = e.model; mdd.root.position.set(e.x, Math.max(T.height(e.x, e.z), -0.7), e.z); mdd.root.rotation.y = e.yaw;
+        mdd.pose({ phase: e.phase, amt: 0, t: G.time, swing: -1, roll: -1, howl: -1, hurt: Math.max(0, 1 - e.dying * 2), dead: Math.min(1, e.dying / 0.45) });
+        if (e.dying > 1.7) { FX.burst(e.x, T.height(e.x, e.z) + 0.6, e.z, { n: 18, colors: [0x555a66, 0x2a2d36, 0xffffff], speed: 2.4, up: 2.6, size: 0.22, life: 0.9 }); Sfx.at('poof', Math.hypot(e.x - v.x, e.z - v.z)); removeEnt(e); }
+        continue;
+      }
+      var moved = glide(e, dt), fl = e.fl, wolf = p.form === 'wolf';
       tickBar(e, p.hp / 100, dt);
       e.amt += (((fl & F.MOVE) && moved > 0.003 ? 1 : 0) - e.amt) * Math.min(1, dt * 8);
       e.phase += moved * 1.5;

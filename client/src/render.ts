@@ -509,7 +509,7 @@ import '../../core/index';
     var cp = camera.position, Dd = camera.far * 0.86, i;
     sky.g.position.copy(cp);
     sky.sun.position.set(0.45, 0.62, 0.38).normalize().multiplyScalar(Dd); sky.sun.scale.setScalar(Dd * 0.32);
-    sky.moon.position.set(-0.42, 0.5, -0.62).normalize().multiplyScalar(Dd); sky.moon.scale.setScalar(Dd * 0.3);
+    sky.moon.position.set(-0.42, 0.5, -0.62).normalize().multiplyScalar(Dd); sky.moon.scale.setScalar(Dd * 0.42);
     sky.stars.scale.setScalar(Dd * 0.98); sky.stars.rotation.y = t * 0.004;
     for (i = 0; i < sky.clouds.length; i++) {
       var c = sky.clouds[i]; c.position.x += dt * (1.6 + i * 0.12);
@@ -527,6 +527,10 @@ import '../../core/index';
   };
 
   // ---------- Ciel / brouillard / lumière ----------
+  // Nuit de Lune Rouge : ciel violet sombre teinté de rouge, lune plus grande, lumière ambiante pourpre.
+  // Render.nightLum (réglage « Nuits ») : 0 sombres, 1 normales, 2 claires.
+  Render.nightLum = 1;
+  var RED_NIGHT = new THREE.Color(0x3a0b1c), NIGHT_HEMI = new THREE.Color(0xc79ab8);
   var NIGHT_SKY = new THREE.Color(0x070d22), tmpSky = new THREE.Color(), tmpHemi = new THREE.Color(), tmpFog = new THREE.Color(), DUSK = new THREE.Color(0xff9a5a);
   // k : 0 (nuit) .. 1 (plein jour) ; skyHex : teinte du biome ; near/far : brouillard
   Render.atmosphere = function (k, skyHex, near, far, brume) {
@@ -536,11 +540,13 @@ import '../../core/index';
     tmpFog.copy(NIGHT_SKY).lerp(tmpSky, k);
     var dusk = Math.max(0, 1 - Math.abs(k - 0.5) * 3.2);          // lueur orangée du crépuscule
     tmpFog.lerp(DUSK, dusk * 0.35);
+    var nk = clamp((0.5 - k) / 0.35, 0, 1), lum = Render.nightLum === undefined ? 1 : Render.nightLum;
+    tmpFog.lerp(RED_NIGHT, nk * 0.5);
     scene.background.copy(tmpFog); scene.fog.color.copy(tmpFog);
     scene.fog.near = near; scene.fog.far = far;
-    hemi.intensity = 0.24 + 0.66 * k; sun.intensity = 0.08 + 0.74 * k;
-    tmpHemi.setHex(0x9db4ff).lerp(tmpC.setHex(0xdff3ff), k); hemi.color.copy(tmpHemi);
-    sun.color.setHex(k > 0.62 ? 0xfff2d6 : k > 0.34 ? 0xffb070 : 0x8fa8ff);
+    hemi.intensity = 0.24 + 0.66 * k + [-0.08, 0, 0.16][lum] * (1 - k); sun.intensity = 0.08 + 0.74 * k;
+    tmpHemi.copy(NIGHT_HEMI).lerp(tmpC.setHex(0xdff3ff), k); hemi.color.copy(tmpHemi);
+    sun.color.setHex(k > 0.62 ? 0xfff2d6 : k > 0.34 ? 0xffb070 : 0xb48cc0);
     var dim = camera.far; camera.far = Math.max(far * 1.6, 60); if (dim !== camera.far) camera.updateProjectionMatrix();
     if (sky) {
       var night = clamp((0.5 - k) / 0.28, 0, 1);

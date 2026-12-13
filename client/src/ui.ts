@@ -1,5 +1,6 @@
 // @ts-nocheck — interface (HUD, sac, carte, Conseil et tchat), héritée de la V1. Elle lit le miroir de jeu tenu par play.ts
 // et envoie toutes les actions à l'hôte par P.send : elle ne modifie jamais l'état du jeu elle-même.
+import { pickTip } from './guide';
 import { LR } from '../../core/lr';
 import '../../core/index';
 import './play';
@@ -811,6 +812,23 @@ import { PRESETS, presetById } from '../../shared/presets';
       if (f.t <= 0) { if (f.e.parentNode) f.e.parentNode.removeChild(f.e); return false; } return true;
     });
   }
+  // Mini-guide : un conseil à la fois sous la barre de vie ; le toucher le masque jusqu'au lendemain.
+  var guideEl = null, guideId = '', guideHid = {};
+  function updateGuide() {
+    if (!guideEl) {
+      guideEl = document.getElementById('guide'); if (!guideEl) return;
+      guideEl.addEventListener('click', function (ev) { ev.stopPropagation(); if (guideId) { guideHid[guideId] = G.dayNum; Sfx.play('close'); guideId = ''; guideEl.classList.add('hidden'); } });
+    }
+    var hid = {}; for (var id in guideHid) if (guideHid[id] === G.dayNum) hid[id] = true;
+    var arm = R.tiersOf(me).reduce(function (a, b) { return Math.max(a, b); }, -1);
+    var tip = UI.mode === 'play' ? pickTip({ phase: G.phase, phaseT: G.phaseT, nightLen: G.cfg.nightLen, dayNum: G.dayNum, camp: me.camp, wolf: me.form === 'wolf', alive: me.alive,
+      hp: me.hp, maxHp: me.maxHp, armorTier: arm, hasWeapon: !!Inv.bestTool(me, 'epee'), hasFood: !!Inv.bestFood(me) }, hid) : null;
+    var nid = tip ? tip.id : '';
+    if (nid === guideId) return;
+    guideId = nid; guideEl.textContent = tip ? '💡 ' + tip.text : '';
+    guideEl.classList.toggle('hidden', !tip); guideEl.classList.remove('new'); if (tip) { void guideEl.offsetWidth; guideEl.classList.add('new'); }
+  }
+
   function updateHud(dt, force) {
     if (!G || !me) return;
     var H = P.hud, st = R.statsOf(me), ph = G.phase;
@@ -824,6 +842,7 @@ import { PRESETS, presetById } from '../../shared/presets';
     el.hpTxt.textContent = '❤ ' + Math.ceil(me.hp) + ' / ' + Math.round(me.maxHp);
     el.stFill.style.width = Math.max(0, Math.min(100, 100 * (me.stamina || 0) / (H.maxStam || st.endu))) + '%'; el.stBar.classList.toggle('winded', !!H.winded && me.alive);
     var wp = Inv.bestTool(me, 'epee');
+    updateGuide();
     el.statTxt.textContent = '🛡 ' + Math.round(st.def * 100) + '%  ·  ' + (me.form === 'wolf' ? '🐾 ' + (ph === 'night' ? '+20 %' : '−30 %') : wp ? D.ITEMS[wp.id].icon + ' ' + D.TOOL_LABEL[D.ITEMS[wp.id].tier] : '✊ poings');
     var nm = ph === 'assembly' ? '🏡 Assemblée' : ph === 'day' ? '☀️ Jour ' + G.dayNum : ph === 'council' ? '⚖️ Conseil' : '🌙 Nuit ' + G.dayNum;
     el.phaseTxt.textContent = nm + ' · ' + mmss(G.phaseT);
