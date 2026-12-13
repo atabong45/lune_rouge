@@ -46,12 +46,22 @@ La commande affiche trois variables (`ADMIN_USER`, `ADMIN_PASSWORD_HASH`, `ADMIN
 
 État de l'offre gratuite en novembre 2026 : Render gratuit s'endort après 15 min d'inactivité (réveil ≈ 1 min) et n'a pas de disque persistant ; Railway n'offre qu'un crédit d'essai unique ; Fly.io et Koyeb n'ont plus de calcul gratuit ; Oracle Cloud « Always Free » offre encore une VM ARM (réduite à 2 cœurs/12 Go, carte bancaire exigée, machines inactives récupérables) — si tu l'obtiens, applique la voie A dessus.
 
-1. **Serveur sur Render** : pousse le dépôt sur GitHub, « New + → Blueprint », choisis le dépôt (le fichier `render.yaml` est lu automatiquement), renseigne les 3 variables `ADMIN_*` dans l'interface. Note l'URL obtenue, p. ex. `https://lune-rouge.onrender.com`.
+1. **Serveur sur Render** (le serveur sert aussi le jeu : cette étape suffit pour jouer) :
+   1. Crée un compte sur render.com avec « Sign in with GitHub », et autorise Render à lire le dépôt `lune_rouge`.
+   2. Tableau de bord → **New +** → **Blueprint** → choisis le dépôt `lune_rouge`, branche `main`. Render lit `render.yaml` tout seul.
+   3. Il demande les 3 variables `ADMIN_*` : colle celles de `npm run admin:hash` (ou laisse vide : le jeu marche, seule `/admin` reste fermée).
+   4. **Apply**. La première construction prend quelques minutes. L'adresse apparaît en haut de la page du service, p. ex. `https://lune-rouge.onrender.com`.
+   5. Vérifie `https://lune-rouge.onrender.com/healthz` (`{"ok":true,…}`), puis ouvre l'adresse sur le téléphone dans Chrome : menu ⋮ → **Installer l'application** (ou « Ajouter à l'écran d'accueil »). Sur iPhone : Safari → Partager → « Sur l'écran d'accueil ».
+   6. Chaque push sur `main` redéploie automatiquement ; les téléphones reçoivent la nouvelle version au lancement suivant.
 2. **Client sur Cloudflare Pages** (optionnel : le serveur Render sert déjà le client ; Pages évite surtout le temps de réveil pour le menu) :
    - Build command : `npm ci && npm run build:client` · Output : `dist/client`.
    - Les joueurs ouvrent `https://ton-projet.pages.dev/?server=wss://lune-rouge.onrender.com/ws` — le paramètre `?server=` est conservé dans les liens d'invitation. (Tu peux aussi figer l'adresse en construisant avec `VITE_SERVER_URL=wss://…/ws`.)
-   - Dans Render, ajoute `ALLOWED_ORIGINS=https://ton-projet.pages.dev` pour n'accepter que ton client.
+   - Dans Render, ajoute `ALLOWED_ORIGINS=https://ton-projet.pages.dev,https://localhost` pour n'accepter que ton client et l'application Android.
 3. Limite connue : sur Render gratuit, la première personne qui arrive réveille le serveur (~1 min) et **une partie en cours est perdue si le serveur s'endort ou redémarre**. Correct pour des tests entre amis, pas pour des soirées sérieuses.
+
+## Application Android
+
+Voir **ANDROID.md** : APK construit par GitHub Actions (Capacitor, jeu embarqué, solo hors ligne) et voie TWA pour le Play Store.
 
 ## Variables d'environnement
 
@@ -62,7 +72,8 @@ La commande affiche trois variables (`ADMIN_USER`, `ADMIN_PASSWORD_HASH`, `ADMIN
 | `CLIENT_DIR` | dossier du client construit | `dist/client` |
 | `ADMIN_USER` / `ADMIN_PASSWORD_HASH` / `ADMIN_TOTP_SECRET` | administration (`npm run admin:hash`) | désactivée |
 | `TRUST_PROXY` | `1` derrière Nginx/Cloudflare (adresses réelles des joueurs) | `0` |
-| `ALLOWED_ORIGINS` | origines autorisées pour `/ws`, séparées par des virgules | toutes |
+| `ALLOWED_ORIGINS` | origines autorisées pour `/ws`, séparées par des virgules (ajoute `https://localhost` pour l'application Android Capacitor) | toutes |
+| `TWA_PACKAGE` / `TWA_SHA256` | application Android TWA : nom du paquet et empreinte(s) SHA-256, servis dans `/.well-known/assetlinks.json` (voir ANDROID.md) | désactivé |
 
 ## Développement local
 

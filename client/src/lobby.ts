@@ -18,6 +18,7 @@ export class LobbyUI {
   private err = '';
   private wantCode = '';
   private inGame = false;
+  private name = '';
   private rulesTimer: ReturnType<typeof setTimeout> | null = null;
   private pending: Partial<Record<keyof Cfg, number>> = {};
   constructor(private hooks: LobbyHooks) {
@@ -28,13 +29,13 @@ export class LobbyUI {
   get visible(): boolean { return this.root.classList.contains('on'); }
 
   open(name: string, code = ''): void {
-    this.err = ''; this.wantCode = code; this.inGame = false;
-    if (!this.net) {
+    this.err = ''; this.wantCode = code; this.inGame = false; this.name = name;
+    if (!this.net && Net.serverUrl()) {
       this.net = new Net(Net.serverUrl(), name, {
         onMsg: (m) => this.onMsg(m),
         onStatus: (s) => { this.chip.classList.toggle('on', s !== 'online' && this.inGame); if (!this.inGame) this.render(); }
       });
-    } else if (this.wantCode && this.net.status === 'online') { this.net.raw({ t: 'join', code: this.wantCode }); this.wantCode = ''; }
+    } else if (this.net && this.wantCode && this.net.status === 'online') { this.net.raw({ t: 'join', code: this.wantCode }); this.wantCode = ''; }
     this.root.classList.add('on'); this.render();
   }
   /** revient au salon après une partie */
@@ -60,16 +61,30 @@ export class LobbyUI {
     if (!this.visible) return;
     const st = this.state, on = this.net?.status === 'online';
     if (!st) {
-      this.card.innerHTML = '<h2>🌐 Multijoueur</h2><div class="dim">' + (on ? 'Connecté au serveur.' : this.net?.status === 'offline' ? 'Serveur injoignable : nouvelle tentative…' : 'Connexion au serveur…') + '</div>' +
+      // la carte est redessinée à chaque changement d'état réseau : on garde ce que le joueur est en train de taper
+      const kept = ['lbCode', 'lbSrv'].map((id) => { const el = document.getElementById(id) as HTMLInputElement | null; return el ? { id, v: el.value, f: document.activeElement === el } : null; });
+      const restore = (): void => { for (const k of kept) { const el = k && document.getElementById(k.id) as HTMLInputElement | null; if (k && el) { el.value = k.v; if (k.f) el.focus(); } } };
+      const srv = Net.serverUrl(), status = !srv ? 'Choisis d\'abord le serveur de jeu ci-dessous.' : on ? 'Connecté au serveur.' : this.net?.status === 'offline' ? 'Serveur injoignable : nouvelle tentative…' : 'Connexion au serveur…';
+      this.card.innerHTML = '<h2>🌐 Multijoueur</h2><div class="dim">' + status + '</div>' +
         '<div class="lrow"><button class="btn pri" id="lbCreate"' + (on ? '' : ' disabled') + '>➕ Créer un salon</button></div>' +
         '<div class="lrow"><input id="lbCode" placeholder="Code du salon" maxlength="12" autocomplete="off" style="text-transform:uppercase;width:170px"><button class="btn" id="lbJoin"' + (on ? '' : ' disabled') + '>Rejoindre</button></div>' +
+        '<details style="margin-top:12px"' + (on ? '' : ' open') + '><summary>Serveur de jeu</summary><div class="lrow"><input id="lbSrv" placeholder="lune-rouge.onrender.com" autocomplete="off" spellcheck="false" style="flex:1" value="' + esc(srv) + '"><button class="btn" id="lbSrvOk">Enregistrer</button></div>' +
+        '<div class="dim">Adresse donnée par celui qui héberge le jeu. Vide = adresse par défaut.</div></details>' +
         '<div class="lerr">' + esc(this.err) + '</div><div class="lrow"><button class="btn" id="lbBack">← Retour</button></div>';
       this.q('lbCreate').onclick = () => { this.hooks.sfx('open'); this.err = ''; this.net?.raw({ t: 'create' }); };
       this.q('lbJoin').onclick = () => { const c = (this.q('lbCode') as HTMLInputElement).value.trim(); this.err = ''; if (/^[A-Za-z0-9]{4,12}$/.test(c)) this.net?.raw({ t: 'join', code: c.toUpperCase() }); else { this.err = 'Code invalide.'; this.render(); } };
       this.q('lbBack').onclick = () => { this.close(true); this.hooks.onClosed(); };
+      this.q('lbSrvOk').onclick = () => {
+        const raw = (this.q('lbSrv') as HTMLInputElement).value;
+        if (raw.trim() && !Net.normalizeServer(raw)) { this.err = 'Adresse de serveur illisible.'; this.render(); return; }
+        Net.setServer(raw); this.net?.close(); this.net = null;
+        const field = document.getElementById('lbSrv') as HTMLInputElement | null; if (field) field.remove();   // ne pas « restaurer » l'ancienne saisie
+        this.open(this.name, this.wantCode);
+      };
+      restore();
       return;
     }
-    const host = st.you === st.host, link = location.origin + location.pathname + '?salon=' + st.code + (new URLSearchParams(location.search).get('server') ? '&server=' + encodeURIComponent(new URLSearchParams(location.search).get('server')!) : '');
+    const host = st.you === st.host, link = Net.inviteLink(st.code);
     const humans = st.members.length, total = Math.max(4, humans, st.rules.fillBots ? st.rules.botTarget : 0), wolves = Math.max(1, Math.min(Math.floor((total - 1) / 2), Math.round(total * st.rules.wolfRatio)));
     const keys = Object.keys(RULE_LABELS).filter((k) => k in D.CFG_SPEC);
     this.card.innerHTML = '<h2>Salon <span class="code">' + esc(st.code) + '</span></h2>' +

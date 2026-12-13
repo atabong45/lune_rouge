@@ -14,6 +14,8 @@ import { Lobbies, type Session } from './lobbies';
 import { computeStats, DEFAULT_SETTINGS, gamesCsv, openStore, type Settings, type Store } from './store';
 
 export interface ServerOpts { port?: number; dbFile?: string; clientDir?: string; admin?: AdminAuth; quiet?: boolean; tickMs?: number; origins?: string[];
+  /** application Android (TWA) autorisée à ouvrir le site en plein écran : nom du paquet + empreintes SHA-256 du certificat de signature */
+  twa?: { pkg: string; sha256: string[] };
   /** accélère le temps de jeu (tests uniquement) */
   timeScale?: number }
 export interface Running { port: number; close(): Promise<void>; lobbies: Lobbies; store: Store; setSettings(s: Settings): void }
@@ -27,6 +29,7 @@ export async function startServer(opts: ServerOpts = {}): Promise<Running> {
   const store = await openStore(opts.dbFile || process.env.DB_FILE || 'lune-rouge.sqlite');
   const admin = opts.admin || AdminAuth.fromEnv(process.env);
   const origins = opts.origins || (process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : []);
+  const twa = opts.twa || (process.env.TWA_PACKAGE && process.env.TWA_SHA256 ? { pkg: process.env.TWA_PACKAGE.trim(), sha256: process.env.TWA_SHA256.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean) } : null);
   const log = (...a: unknown[]): void => { if (!opts.quiet) console.log(new Date().toISOString(), ...a); };
   let settings: Settings = { ...DEFAULT_SETTINGS, ...store.getSettings() };
   const lobbies = new Lobbies({
@@ -100,6 +103,11 @@ export async function startServer(opts: ServerOpts = {}): Promise<Running> {
       try {
         const url = new URL(req.url || '/', 'http://x'), p = url.pathname;
         if (p === '/healthz') return json(res, 200, { ok: true, ...lobbies.counts() });
+        // Digital Asset Links : prouve à Android que l'application TWA et ce site appartiennent au même éditeur (voir ANDROID.md)
+        if (p === '/.well-known/assetlinks.json') {
+          if (!twa) { res.writeHead(404, SEC); res.end('Introuvable'); return; }
+          return json(res, 200, [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: twa.pkg, sha256_cert_fingerprints: twa.sha256 } }]);
+        }
         if (p === '/api/rules') return json(res, 200, { spec: D.CFG_SPEC, labels: RULE_LABELS, defaults: makeCfg(settings.defaults) }, { 'access-control-allow-origin': '*' });
         if (p.startsWith('/api/admin/')) return await adminApi(req, res, p.slice(11), url);
         if (p === '/admin' || p === '/admin/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'", ...SEC }); res.end(ADMIN_HTML); return; }
