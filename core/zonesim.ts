@@ -86,7 +86,8 @@ export class ZoneSim {
     const h0 = T.height(e.x, e.z), h1 = T.height(nx, nz), dist = Math.hypot(nx - e.x, nz - e.z) || 1e-4;
     const wet = h0 < -0.7 && h1 < -0.7;
     if (!wet && (h1 - h0) / dist > 1.3) return false;
-    if (!o?.water && h1 < -0.7) return false;
+    // on n'entre pas dans l'eau sans savoir nager ; mais un bot déjà dans l'eau (posé là par erreur) peut en sortir
+    if (!o?.water && h1 < -0.7 && h0 >= -0.7) return false;
     if (T.inLava(nx, nz) && !o?.lava) return false;
     e.x = nx; e.z = nz; this.pushOut(e, rad);
     return true;
@@ -118,6 +119,11 @@ export class ZoneSim {
     }
     return { x: 0, z: 0 };
   }
+  /** un bot peut-il se tenir là ? (terre ferme hors de l'eau et de la lave, dans la zone, pas dans un obstacle) */
+  goodSpot(x: number, z: number): boolean {
+    const T = this.T;
+    return Math.hypot(x, z) < T.radiusAt(Math.atan2(z, x)) - 8 && T.height(x, z) > 0.15 && !T.inLava(x, z) && !this.blockedAt(x, z, 0.5);
+  }
   private edgePoint(): { x: number; z: number } {
     const rnd = this.zoneRng();
     for (let t = 0; t < 30; t++) {
@@ -148,7 +154,7 @@ export class ZoneSim {
       const should = p.alive && p.zone === this.zone.id && p.transit <= 0, e = this.bots.get(p.id);
       if (should && !e) {
         const rnd = this.botRng(p);
-        if (!this.T.land(p.x, p.z) || Math.hypot(p.x, p.z) > this.zone.R * 0.9) { p.x = (rnd() - 0.5) * 10; p.z = (rnd() - 0.5) * 10; }
+        if (!this.goodSpot(p.x, p.z)) { const pt = this.spawnPoint(); p.x = pt.x; p.z = pt.z; }
         this.bots.set(p.id, { p, x: p.x, z: p.z, yaw: rnd() * 6.28, tx: p.x, tz: p.z, wait: rnd() * 3, gatherT: 0, gk: 'low', moving: false, sprint: false, swing: false, moved: 0 });
       } else if (!should && e) this.bots.delete(p.id);
     }

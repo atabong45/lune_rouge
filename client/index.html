@@ -155,9 +155,9 @@
   .pl.dead { opacity: .4; } .pl.top { border-color: var(--red); background: rgba(255,90,74,.1); }
   #councilMain { display: flex; gap: 10px; flex: 1; min-height: 0; }
   #councilMain > div { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; } #councilMain > div:last-child { flex: 1.25; }
-  #cLog { flex: 1; overflow-y: auto; font-size: 12px; line-height: 1.45; font-weight: 600; background: rgba(0,0,0,.22); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+  #cLog, #powerLog { flex: 1; overflow-y: auto; font-size: 12px; line-height: 1.45; font-weight: 600; background: rgba(0,0,0,.22); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
   #cScope { font-size: 11.5px; font-weight: 600; color: var(--dim); margin: -3px 0 7px; } #cScope b { color: var(--txt); }
-  #cLog .m { padding: 1px 0; } #cLog .m.sys { color: var(--gold); } #cLog .m.vote { opacity: .7; } #cLog .m.alert { color: #ff9a8f; } #cLog .m.vision, #cLog .m.claim { color: #d9b3ff; } #cLog .m.meute { color: #ffab78; } #cLog .m i { font-style: normal; font-size: 10px; opacity: .6; margin-right: 3px; }
+  #cLog .m, #powerLog .m { padding: 1px 0; } #cLog .m.sys, #powerLog .m.sys { color: var(--gold); } #cLog .m.vote, #powerLog .m.vote { opacity: .7; } #cLog .m.alert, #powerLog .m.alert { color: #ff9a8f; } #cLog .m.vision, #cLog .m.claim, #powerLog .m.vision, #powerLog .m.claim { color: #d9b3ff; } #cLog .m.meute, #powerLog .m.meute { color: #ffab78; } #cLog .m i, #powerLog .m i { font-style: normal; font-size: 10px; opacity: .6; margin-right: 3px; }
   #cSay { display: flex; gap: 6px; margin-top: 6px; }
   #cSay input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--line2); background: rgba(10,14,26,.7); color: #fff; font: inherit; font-weight: 700; font-size: 14px; outline: none; user-select: text; -webkit-user-select: text; }
   #cSay input:focus { border-color: var(--gold); }
@@ -325,6 +325,7 @@
   <div class="head"><h2 id="powerTitle">🔮 Vision</h2><button class="x" id="powerClose">Fermer ✕</button></div>
   <p id="powerHint" style="margin:0 0 8px;font-size:12.5px;color:var(--dim);font-weight:600"></p>
   <div class="scroll" id="powerList"></div>
+  <div id="powerChat" class="hidden"><p style="margin:10px 0 4px;font-size:12.5px;font-weight:800">💬 Derniers messages du tchat</p><div id="powerLog" style="max-height:30vh"></div></div>
 </div></div>
 
 <div id="help" class="panel" style="z-index:45"><div class="win sm">

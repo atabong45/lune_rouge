@@ -67,7 +67,7 @@ import { PRESETS, presetById } from '../../shared/presets';
     ['hud', 'hpFill', 'hpTxt', 'stFill', 'statTxt', 'phaseTxt', 'zoneTxt', 'roleChip', 'feed', 'warn', 'banner', 'toasts', 'progress', 'progFill', 'ctx',
       'bAct', 'bAtk', 'bDodge', 'bEat', 'bRole', 'bAcc', 'cTitle', 'cScope', 'cClose', 'cInput', 'cSend', 'cQuick', 'cPack', 'stBar', 'fxBar', 'bBag', 'bMap', 'bSet', 'bSetM', 'settings', 'setClose', 'specbar', 'specName', 'specNext', 'specFast', 'stick', 'knob', 'vig', 'fade',
       'bag', 'bagClose', 'forgeTag', 'colEq', 'colInv', 'colCraft', 'hpBar', 'hpLag', 'bSnd', 'bSndM', 'bHelp', 'help', 'helpClose', 'segN', 'segRole', 'bPow', 'segAdv', 'segDiff', 'bAdvSet', 'advSet', 'bHelpG', 'helpTabs', 'helpBody', 'helpRules', 'eatN', 'rotate', 'rotOff', 'map', 'mapc', 'mapHint', 'mapTitle', 'mapClose', 'council', 'cList', 'cLog', 'cTimer', 'cAbst',
-      'power', 'powerTitle', 'powerHint', 'powerList', 'powerClose', 'menu', 'bPlay', 'inName', 'reveal', 'revealCard', 'end', 'endCard', 'c'
+      'power', 'powerTitle', 'powerHint', 'powerList', 'powerClose', 'powerChat', 'powerLog', 'menu', 'bPlay', 'inName', 'reveal', 'revealCard', 'end', 'endCard', 'c'
     ].forEach(function (id) { el[id] = $(id); });
     bindInputs();
     function seg(box) { each(box, '.chip', function (c) { c.onclick = function () { each(box, '.chip', function (o) { o.classList.remove('on'); }); c.classList.add('on'); Sfx.init(); Sfx.play('click'); }; }); }
@@ -636,7 +636,24 @@ import { PRESETS, presetById } from '../../shared/presets';
     closeAllPanels(); UI.mode = 'power'; powerKind = kind;
     el.powerTitle.textContent = kind === 'role' ? G.pw.i + ' ' + G.pw.n : kind === 'hunter' ? '🏹 Dernier tir du chasseur' : '📣 Accuser un joueur';
     el.powerHint.textContent = kind === 'role' ? (POWER_HINT[me.role] || '') : kind === 'hunter' ? 'Tu es mort. Choisis ta cible : 60 % de chances de la tuer, 30 % de la blesser gravement, 10 % de la rater.' : 'Les autres villageois risquent de te suivre… ou de te soupçonner.';
-    renderPower(); el.power.classList.add('on'); Sfx.play('open');
+    show(el.powerChat, kind === 'hunter'); lastPowerLog = '';
+    renderPower(); renderPowerLog(); el.power.classList.add('on'); Sfx.play('open');
+  }
+  // Chasseur mort : le tchat reste lisible sous la liste des cibles, avec le temps restant pour tirer
+  var lastPowerLog = '';
+  function renderPowerLog() {
+    if (powerKind !== 'hunter') return;
+    var left = G.hunter && G.hunter.t !== undefined ? Math.max(0, Math.ceil(G.hunter.t)) : -1;
+    el.powerHint.textContent = 'Tu es mort. Choisis ta cible : 60 % de chances de la tuer, 30 % de la blesser gravement, 10 % de la rater.' + (left >= 0 ? ' Il te reste ' + left + ' s, sinon le tir part au hasard.' : '');
+    var log = '', n = 0, i;
+    for (i = G.log.length - 1; i >= 0 && n < 30; i--) {
+      var l = G.log[i]; if (!visible(l) || l.kind === 'vote') continue; n++;
+      var who = l.from >= 0 ? '<b style="color:' + hex(D.LOOK_COLORS[G.players[l.from].color]) + '">' + esc(G.players[l.from].name) + (l.from === me.id ? ' (toi)' : '') + '</b> ' : '';
+      log = '<div class="m ' + l.kind + '">' + (l.zone >= 0 && l.kind !== 'sys' ? '<i>📍</i>' : '') + who + esc(l.text) + '</div>' + log;
+    }
+    if (log === lastPowerLog) return;
+    lastPowerLog = log;
+    el.powerLog.innerHTML = log || '<div style="opacity:.6">Rien à signaler pour l\'instant.</div>'; el.powerLog.scrollTop = el.powerLog.scrollHeight;
   }
   function renderPower() {
     var h = '';
@@ -895,6 +912,7 @@ import { PRESETS, presetById } from '../../shared/presets';
     // Chasseur : dernier tir
     if (G.hunter && G.hunter.id === me.id && UI.mode !== 'power' && UI.mode !== 'end') { closeAllPanels(); openPower('hunter'); }
     else if (powerKind === 'hunter' && !G.hunter && UI.mode === 'power') { closeAllPanels(); UI.mode = 'play'; }
+    else if (powerKind === 'hunter' && UI.mode === 'power') renderPowerLog();
     if (UI.mode === 'council') { if (G.phase !== 'council') { el.council.classList.remove('on'); UI.mode = 'play'; } else renderCouncil(false); }
     else if (UI.mode === 'chat') renderCouncil(false);
 

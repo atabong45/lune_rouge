@@ -48,7 +48,7 @@ import './render';
     me = G.human = players[init.you];
     me.human = true; me.role = init.role; me.camp = init.camp; me.zone = 0;
     me.inv = []; me.equip = [null, null, null, null]; me.hp = me.maxHp = D.BASE_HP; me.stamina = 100; me.regenT = 0;
-    me.model = null; me.borderCd = 0; me.atkCd = 0; me.dodgeCd = 0; me.rollT = 0; me.swing = -1; me.eatCd = 0; me.hurtFlash = 0; me.arrive = 0;
+    me.model = null; me.borderCd = 0; me.atkCd = 0; me.dodgeCd = 0; me.rollT = 0; me.swing = -1; me.eatCd = 0; me.hurtFlash = 0; me.arrive = 0; me.shield = 0;
     me.swingN = 0; me.winded = false; me.stamRest = 0; me.revertT = 0; me.revertWant = false; me.howlT = -1; me.eatT = 0; me.hurtA = 0; me.stepN = 0; camPos = null;
     me.moveAmt = 0; me.phase = 0; me.yaw = 0; me.spec = -1; me.mapLock = false;
     gather = null; pendingZone = null; rt = null; ents = null; lastSent = { x: 1e9, z: 0, yaw: 0, f: 0 };
@@ -84,7 +84,7 @@ import './render';
   }
   function onSnap(m) {
     var ph = G.phase;
-    G.phase = m.ph; G.phaseT = m.pt; G.dayNum = m.d; G.time = m.tm; G.brumeNext = m.bn || []; G.hunter = m.hu >= 0 ? { id: m.hu } : null;
+    G.phase = m.ph; G.phaseT = m.pt; G.dayNum = m.d; G.time = m.tm; G.brumeNext = m.bn || []; G.hunter = m.hu >= 0 ? { id: m.hu, t: m.ht } : null;
     var s = m.me;
     me.hp = s.hp; me.maxHp = s.mhp; me.hurtT = s.ht; me.regenT = s.rg; me.form = s.fm ? 'wolf' : 'human';
     me.fx = s.fx.filter(function (f) { return f[2] >= 0; }).map(function (f) { return { id: f[0], lvl: f[1], t: f[2], src: '' }; }); me.fxV = (me.fxV || 0) + 1;
@@ -252,7 +252,8 @@ import './render';
     if (LR.UI && LR.UI.onZone) LR.UI.onZone(m.id);
   }
   function arriveFx() {
-    me.arrive = 2.5; me.borderCd = 6; me.vx = me.vz = 0;
+    // on bouge tout de suite ; actions bloquées 0,5 s ; protection 3 s, perdue dès qu'on attaque
+    me.arrive = 0.5; me.shield = 3; me.borderCd = 6; me.vx = me.vz = 0;
     var by = cam.yaw, bs = -1;
     for (var q = 0; q < 10; q++) {
       var yw = q / 10 * 6.283, cx = me.x + Math.sin(yw) * 7.4, cz = me.z + Math.cos(yw) * 7.4, md = 99;
@@ -518,7 +519,7 @@ import './render';
     if (!me.alive || me.atkCd > 0 || me.arrive > 0 || mode() !== 'play' || me.rollT > 0 || !rt) return;
     if (G.phase === 'assembly') { toast('⚔️ Combat interdit pendant l\'assemblée : attends l\'ouverture des portes.', 'warn'); Sfx.play('error'); me.atkCd = 0.5; return; }
     if (gather) send({ t: 'gcancel' });
-    gather = null;
+    gather = null; me.shield = 0;
     aimAssist();
     var wolf = me.form === 'wolf';
     me.atkCd = R.hitInterval(me) + 0.03; me.swing = 0; me.swingN++; Sfx.play(wolf ? 'claw' : 'swing');
@@ -566,11 +567,11 @@ import './render';
 
   function updatePlayer(dt) {
     var st = R.statsOf(me), md = mode(), wolf = me.form === 'wolf', mods = R.mods(G, me), frozen = G.phase === 'council';
-    me.atkCd -= dt; me.dodgeCd -= dt; me.eatCd -= dt; me.borderCd -= dt; if (me.arrive > 0) me.arrive -= dt; if (me.hurtFlash > 0) me.hurtFlash -= dt;
+    me.atkCd -= dt; me.dodgeCd -= dt; me.eatCd -= dt; me.borderCd -= dt; if (me.arrive > 0) me.arrive -= dt; if (me.shield > 0) me.shield -= dt; if (me.hurtFlash > 0) me.hurtFlash -= dt;
     if (me.swing >= 0) { me.swing += dt / 0.45; if (me.swing >= 1) me.swing = -1; }
     // déplacement prédit localement ; l'hôte borne la vitesse et corrige si besoin
     var ix = 0, iz = 0, moved = 0, sprint = false;
-    if (md === 'play' && !me.mapLock && !frozen && me.arrive <= 0.4) { ix = P.input.mx; iz = P.input.mz; }
+    if (md === 'play' && !me.mapLock && !frozen) { ix = P.input.mx; iz = P.input.mz; }
     var l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; l = 1; }
     var swimming = T.height(me.x, me.z) < -0.7;
     var maxStam = 100 * st.endu * mods.endu;
@@ -668,7 +669,7 @@ import './render';
         }
       }
       m.root.visible = true;
-      if (me.arrive > 0 && Math.floor(me.arrive * 7) !== Math.floor((me.arrive + dt) * 7)) FX.burst(me.x + (Math.random() - 0.5) * 0.8, y + 0.2, me.z + (Math.random() - 0.5) * 0.8, { n: 3, colors: [0xffffff, 0xffe9a0], glow: true, speed: 0.4, up: 2.2, grav: -0.5, size: 0.09, life: 0.7 });
+      if (me.shield > 0 && Math.floor(me.shield * 7) !== Math.floor((me.shield + dt) * 7)) FX.burst(me.x + (Math.random() - 0.5) * 0.8, y + 0.2, me.z + (Math.random() - 0.5) * 0.8, { n: 3, colors: [0xffffff, 0xffe9a0], glow: true, speed: 0.4, up: 2.2, grav: -0.5, size: 0.09, life: 0.7 });
     }
   }
 

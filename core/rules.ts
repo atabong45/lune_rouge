@@ -828,7 +828,7 @@ import './world';
     ev(G, { t: 'death', id: victim.id, cause: cause, zone: victim.zone, x: victim.x, z: victim.z, by: killer ? killer.id : -1 });
     if (victim.human) G.tell(victim.id, '💀 Tu es mort. Tu deviens spectateur.', 'sys');
     if (victim.role === 'chasseur' && cause !== 'hunter') {
-      G.hunter = { id: victim.id, t: 15 };
+      G.hunter = { id: victim.id, t: 30 };     // un humain a 30 s pour lire le tchat et choisir ; un bot tire vite (voir plus bas)
       if (victim.human) G.tell(victim.id, '🏹 Chasseur : désigne ton dernier tir !', 'sys');
       else G.hunter.t = 14;
     }

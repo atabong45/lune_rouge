@@ -64,7 +64,7 @@ export type ServerMsg =
   | { t: 'init'; you: number; seed: number; cfg: Cfg; zones: ZoneInfo[]; players: PublicPlayer[]; role: string; camp: string; time: number; solo: boolean }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   | { t: 'zone'; id: number; content: any; brume: number[]; x: number; z: number; spawn: boolean }
-  | { t: 's'; ph: string; pt: number; d: number; tm: number; me: SelfState; pl: PlayerRow[]; an: AnimalRow[]; hu: number; bn?: number[] }
+  | { t: 's'; ph: string; pt: number; d: number; tm: number; me: SelfState; pl: PlayerRow[]; an: AnimalRow[]; hu: number; ht?: number; bn?: number[] }
   | { t: 'e'; ev: GameEv[] }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   | { t: 'inv'; inv: any[]; equip: any[]; weapon: number }

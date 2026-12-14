@@ -123,3 +123,33 @@ describe('Room : absences', () => {
     const s = room.summary(); expect(s.winner).toMatch(/village|loups/); expect(s.players).toHaveLength(8); expect(s.players.filter((p) => p.human)).toHaveLength(2);
   });
 });
+
+describe('Room : arrivée dans une zone (retours du 14/12)', () => {
+  it('un bot arrivé au milieu d\'un lac est reposé sur la terre ferme et bouge', () => {
+    const { room, run } = mk(1, 8, (r) => r.G.world.zones.some((z) => z.biome === 'lac'));
+    const G = room.G; skipTo(room, 'day'); run(0.2);
+    const lake = G.world.zones.find((z) => z.biome === 'lac')!;
+    const bot = G.players.find((p) => !p.human && p.alive)!;
+    bot.zone = lake.id; bot.transit = 0; bot.dest = -1; bot.x = 0; bot.z = 0;     // comme rules.ts : posé près du centre, donc dans l'eau
+    const sim = (room as unknown as { sim: (z: number) => { T: { height: (x: number, z: number) => number }; bots: Map<number, { x: number; z: number }> } }).sim(lake.id);
+    const e = sim.bots.get(bot.id)!;
+    expect(e).toBeTruthy();
+    expect(sim.T.height(e.x, e.z)).toBeGreaterThan(0.15);
+    const x0 = e.x, z0 = e.z; let far = 0;
+    for (let t = 0; t < 200; t++) { room.step(0.05); far = Math.max(far, Math.hypot(e.x - x0, e.z - z0)); }
+    expect(far).toBeGreaterThan(0.5);
+  });
+  it('on peut bouger dès l\'arrivée, et attaquer met fin à la protection', () => {
+    const { room, run } = mk(1, 8); const G = room.G;
+    skipTo(room, 'day'); run(0.3);
+    const me = G.players[0], to = G.world.zones[0].neighbors[0];
+    me.x = 0; me.z = G.world.zones[0].R * 0.9;
+    room.intent(0, { t: 'travel', to }); expect(me.zone).toBe(to);
+    const x0 = me.x;
+    for (let i = 0; i < 5; i++) { room.intent(0, { t: 'mv', x: me.x + 0.3, z: me.z, yaw: 0, f: 0 }); run(0.1); }
+    expect(me.x - x0).toBeGreaterThan(1);
+    expect(me.iframes).toBeGreaterThan(1);
+    run(0.3); room.intent(0, { t: 'atk', yaw: 0 }); run(0.05);
+    expect(me.iframes).toBeLessThanOrEqual(0);
+  });
+});

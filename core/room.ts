@@ -22,7 +22,7 @@ interface Client {
   pid: number; connected: boolean; bot: boolean; awayT: number; out: ServerMsg[];
   viewZone: number; spec: number; lastLog: number; snapT: number; slowT: number;
   stam: number; atkCd: number; hitAt: number; hitYaw: number; dodgeCd: number; rollT: number; eatCd: number;
-  gather: Gather | null; revertT: number; revertWant: boolean; arrive: number; borderCd: number;
+  gather: Gather | null; revertT: number; revertWant: boolean; arrive: number; shield: number; borderCd: number;
   yaw: number; flags: number; mvClock: number; credit: number; still: number; wearAcc: number;
   invKey: string; knowKey: string; councilKey: string; hazT: number; sentOver: boolean; swingT: number; eatT: number;
 }
@@ -64,7 +64,7 @@ export class Room {
     for (const p of G.players) if (p.human) {
       Inv.init(p); p.healMult = cfg.foodHeal; R.refresh(p, G);
       this.clients.set(p.id, { pid: p.id, connected: false, bot: false, awayT: 0, out: [], viewZone: -1, spec: -1, lastLog: 0, snapT: 0, slowT: 0,
-        stam: MAX_STAM, atkCd: 0, hitAt: -1, hitYaw: 0, dodgeCd: 0, rollT: 0, eatCd: 0, gather: null, revertT: 0, revertWant: false, arrive: 0, borderCd: 0,
+        stam: MAX_STAM, atkCd: 0, hitAt: -1, hitYaw: 0, dodgeCd: 0, rollT: 0, eatCd: 0, gather: null, revertT: 0, revertWant: false, arrive: 0, shield: 0, borderCd: 0,
         yaw: 0, flags: 0, mvClock: 0, credit: 2, still: 0, wearAcc: 0, invKey: '', knowKey: '', councilKey: '', hazT: 0, sentOver: false, swingT: 0, eatT: 0 });
     }
     // tout le monde commence au village : on place les humains sur la terre ferme
@@ -96,7 +96,7 @@ export class Room {
     if (!s) { s = new ZoneSim({ G: this.G, emit: (z, ev) => this.emitZone(z, ev), targetable: (p) => this.targetable(p) }, zid); this.sims.set(zid, s); }
     return s;
   }
-  private targetable(p: Player): boolean { const c = this.clients.get(p.id); return !!c && !c.bot && c.arrive <= 0 && p.safeT <= 0; }
+  private targetable(p: Player): boolean { const c = this.clients.get(p.id); return !!c && !c.bot && c.shield <= 0 && p.safeT <= 0; }
   private emitZone(zid: number, ev: GameEv): void { for (const c of this.clients.values()) if (c.connected && c.viewZone === zid) this.pushEv(c, ev); }
   private pushEv(c: Client, ev: GameEv): void {
     const last = c.out[c.out.length - 1];
@@ -120,6 +120,7 @@ export class Room {
         if (c.atkCd > 0 || c.arrive > 0 || G.phase === 'council') break;
         if (G.phase === 'assembly') { this.toast(c, '⚔️ Combat interdit pendant l\'assemblée : attends l\'ouverture des portes.', 'warn', 'error'); break; }
         c.gather = null; c.revertT = 0; c.revertWant = false;
+        if (c.shield > 0) { c.shield = 0; me.iframes = 0; }     // attaquer met fin à la protection d'arrivée
         c.atkCd = R.hitInterval(me); c.hitAt = this.clock + 0.12; c.hitYaw = m.yaw; c.yaw = m.yaw; c.swingT = 0.3;
         this.emitZone(me.zone, { k: 'swing', id: pid });
         break;
@@ -214,13 +215,14 @@ export class Room {
     G.fights = G.fights.filter((f) => !(f.wolf === me.id && f.manual));
     me.zone = to; c.gather = null; c.revertT = 0;
     const ns = this.sim(to), pt = ns.spawnPoint();
-    me.x = pt.x; me.z = pt.z; c.arrive = 2.5; me.iframes = Math.max(me.iframes, 3); c.borderCd = 4; c.credit = 2; c.mvClock = this.clock;
+    // on peut bouger tout de suite ; attaque, esquive et récolte attendent 0,5 s ; protégé 3 s tant qu'on n'attaque pas
+    me.x = pt.x; me.z = pt.z; c.arrive = 0.5; c.shield = 3; me.iframes = Math.max(me.iframes, 3); c.borderCd = 4; c.credit = 2; c.mvClock = this.clock;
   }
   /** déplacement annoncé par le client : on borne la vitesse et le rayon de la zone (jamais la hauteur) */
   private move(c: Client, me: Player, x: number, z: number, yaw: number, f: number): void {
     const G = this.G, sim = this.sims.get(me.zone);
     c.yaw = yaw; c.flags = f & 7;
-    if (!sim || c.arrive > 0 || G.phase === 'council') { if (Math.hypot(x - me.x, z - me.z) > 3) c.out.push({ t: 'fix', x: r2(me.x), z: r2(me.z) }); return; }
+    if (!sim || G.phase === 'council') { if (Math.hypot(x - me.x, z - me.z) > 3) c.out.push({ t: 'fix', x: r2(me.x), z: r2(me.z) }); return; }
     // crédit de distance : il se remplit avec le temps écoulé, à la vitesse maximale autorisée
     const dtm = Math.min(1, this.clock - c.mvClock); c.mvClock = this.clock;
     const st = R.statsOf(me), walk = BASE_SPEED * (1 + st.spd) * R.speedMult(G, me);
@@ -269,7 +271,7 @@ export class Room {
     if (!me.alive || G.over) return;
     const sim = this.sims.get(me.zone); if (!sim) return;
     const mods = R.mods(G, me), st = R.statsOf(me), maxStam = MAX_STAM * st.endu * mods.endu;
-    for (const k of ['atkCd', 'dodgeCd', 'rollT', 'eatCd', 'arrive', 'borderCd', 'swingT', 'eatT'] as const) if (c[k] > 0) c[k] -= dt;
+    for (const k of ['atkCd', 'dodgeCd', 'rollT', 'eatCd', 'arrive', 'shield', 'borderCd', 'swingT', 'eatT'] as const) if (c[k] > 0) c[k] -= dt;
     c.still += dt;
     if (G.phase === 'council') { c.gather = null; c.hitAt = -1; return; }
     if (me.regenT && me.regenT > 0) me.regenT -= dt;
@@ -385,7 +387,7 @@ export class Room {
         al: me.alive ? 1 : 0, ar: r2(Math.max(0, c.arrive)), rv: c.revertT > 0 ? r2(1 - c.revertT / 3) : 0, rw: c.revertWant ? (me.hurtT > 1 ? 'hurt' : 'move') : '', insp: me.inspected ? 1 : 0, z: me.zone, vz, safe: me.safeT > 0 || G.phase === 'council' ? 1 : 0,
         ro: me.role, pw: Pow.info(G, me) };
       if (me.track && G.phase === 'night') self.tq = [me.track.id, me.track.zone];
-      const snap: ServerMsg = { t: 's', ph: G.phase, pt: r2(G.phaseT), d: G.dayNum, tm: r2(G.time), me: self, pl, an: s ? s.animalRows() : [], hu: G.hunter ? G.hunter.id : -1 };
+      const snap: ServerMsg = { t: 's', ph: G.phase, pt: r2(G.phaseT), d: G.dayNum, tm: r2(G.time), me: self, pl, an: s ? s.animalRows() : [], hu: G.hunter ? G.hunter.id : -1, ht: G.hunter ? r2(G.hunter.t) : undefined };
       if (G.brumeNext && G.brumeNext.length) snap.bn = G.brumeNext;
       c.out.push(snap);
     }
