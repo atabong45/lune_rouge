@@ -268,7 +268,8 @@ import { PRESETS, presetById } from '../../shared/presets';
     if (keys.arrowdown || keys.s) mz -= 1;
     if (mx || mz) { P.input.mx = mx; P.input.mz = mz; }
     else { P.input.mx = P.input.touchMx || 0; P.input.mz = P.input.touchMz || 0; }
-    P.input.sprint = !!keys.shift;
+    // clavier : on court par défaut et Maj maintenue fait marcher (réglage « Courir par défaut ») ; au tactile, le bord du joystick fait courir
+    P.input.sprint = (mx || mz) && P.runDefault !== false ? !keys.shift : !!keys.shift;
   }
 
   // ---------- Toasts / bannières ----------
@@ -538,6 +539,8 @@ import { PRESETS, presetById } from '../../shared/presets';
       c.font = '600 11px system-ui'; c.fillStyle = '#f2f5fa'; c.shadowColor = '#000'; c.shadowBlur = 4;
       c.fillText(z.visited || z.id === 0 ? z.name : '???', x, y + r + 13); c.shadowBlur = 0;
       if (z.id === cur) { c.font = '700 11px system-ui'; c.fillStyle = '#ffe9a0'; c.fillText('Tu es ici', x, y - r - 9); }
+      var nCh = G.chestSeen && G.chestSeen[z.id] ? Object.keys(G.chestSeen[z.id]).length : 0;     // coffres fermés déjà aperçus dans cette zone
+      if (nCh) { c.font = '700 13px system-ui'; c.fillStyle = '#ffe07a'; c.shadowColor = '#000'; c.shadowBlur = 4; c.fillText('🎁' + (nCh > 1 ? '×' + nCh : ''), x + r * 0.78, y - r * 0.78); c.shadowBlur = 0; }
     });
   }
   function mapClick(e) {

@@ -236,7 +236,7 @@ export class Room {
     const rb = sim.radiusToward(nx, nz), rr = Math.hypot(nx, nz);
     if (rr > rb + 1) { nx *= rb / rr; nz *= rb / rr; fixed = true; }
     // endurance estimée côté serveur : au-delà de la vitesse de marche, elle se vide
-    if (dtm > 0 && moved / dtm > walk * 1.12 && c.rollT <= 0) c.stam = Math.max(0, c.stam - 20 * dtm);
+    if (dtm > 0 && moved / dtm > walk * 1.12 && c.rollT <= 0) c.stam = Math.max(0, c.stam - D.SPRINT_DRAIN * dtm);
     if (moved > 0.02) { c.still = 0; if (c.gather && Math.hypot(nx - c.gather.x, nz - c.gather.z) > 0.9) { c.gather = null; this.pushEv(c, { k: 'gstop' }); } }
     me.x = nx; me.z = nz;
     if (fixed) c.out.push({ t: 'fix', x: r2(nx), z: r2(nz) });

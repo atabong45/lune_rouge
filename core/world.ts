@@ -133,6 +133,7 @@ import './data';
     }
     var need = ['lac', 'montagne', 'volcan'];
     if (N >= 14) need.push('desert', 'neige');
+    for (i = 1; i < Math.floor(N / 5); i++) need.push('montagne');     // au moins une montagne pour 5 zones : les diamants en dépendent
     var locked = {};
     need.forEach(function (b) {
       var ex = zones.filter(function (z) { return z.id !== 0 && z.biome === b && !locked[z.id]; });
@@ -394,7 +395,11 @@ import './data';
         var p = randPoint(0.88);
         if (!T.land(p.x, p.z) || T.slope(p.x, p.z) > 1.0 || Math.hypot(p.x, p.z) < 10) continue;
         var h = T.height(p.x, p.z), sc = rng();
-        if (ore === 'diamant') sc += h * 0.15;
+        if (ore === 'diamant') {
+          // plutôt en hauteur, mais pas tous au sommet : un filon de diamant se tient à 25 m au moins des autres
+          sc += Math.min(h, 8) * 0.06;
+          for (var q2 = 0; q2 < c.ores.length; q2++) if (c.ores[q2].ore === 'diamant' && Math.hypot(c.ores[q2].x - p.x, c.ores[q2].z - p.z) < 25) { sc -= 5; break; }
+        }
         if (sc > bestScore) { bestScore = sc; best = p; }
         if (ore !== 'diamant' && t > 3) break;
       }
@@ -440,10 +445,21 @@ import './data';
 
     // ---- coffres ----
     var ci = D.SIZES[zone.sizeIdx].chests, nChest = Math.floor(ci) + (rng() < (ci % 1) ? 1 : 0);
-    for (i = 0; i < 12; i++) {
-      var sp = randPoint(0.88);
-      if (T.land(sp.x, sp.z) && T.slope(sp.x, sp.z) < 0.7 && Math.hypot(sp.x, sp.z) > 9 && !nearHut(sp)) c.chestSpots.push({ x: sp.x, z: sp.z, y: T.height(sp.x, sp.z), used: false });
+    // les coffres se cachent près d'un repère (arbre, filon, rive) plutôt qu'au hasard en plein champ
+    function chestScore(sp) {
+      var sc = rng(), q3, d3;
+      for (q3 = 0; q3 < c.trees.length; q3++) { d3 = Math.hypot(c.trees[q3].x - sp.x, c.trees[q3].z - sp.z); if (d3 < 1.6) return -1; if (d3 < 4) { sc += 1; break; } }
+      for (q3 = 0; q3 < c.ores.length; q3++) { d3 = Math.hypot(c.ores[q3].x - sp.x, c.ores[q3].z - sp.z); if (d3 < 1.8) return -1; if (d3 < 7) { sc += 0.8; break; } }
+      for (q3 = 0; q3 < 8; q3++) { var a3 = q3 / 8 * 6.283; if (T.height(sp.x + Math.cos(a3) * 5, sp.z + Math.sin(a3) * 5) < -0.7) { sc += 1; break; } }
+      return sc;
     }
+    var cand = [];
+    for (i = 0; i < 24; i++) {
+      var sp = randPoint(0.88);
+      if (T.land(sp.x, sp.z) && T.slope(sp.x, sp.z) < 0.7 && Math.hypot(sp.x, sp.z) > 9 && !nearHut(sp)) { var scc = chestScore(sp); if (scc >= 0) cand.push({ x: sp.x, z: sp.z, sc: scc }); }
+    }
+    cand.sort(function (a4, b4) { return b4.sc - a4.sc; });
+    cand.slice(0, 12).forEach(function (sp) { c.chestSpots.push({ x: sp.x, z: sp.z, y: T.height(sp.x, sp.z), used: false }); });
     for (i = 0; i < nChest && i < c.chestSpots.length; i++) {
       var spot = c.chestSpots[i]; spot.used = true;
       c.chests.push({ k: 'chest', spot: i, x: spot.x, z: spot.z, y: spot.y, open: false, respawnAt: 0 });

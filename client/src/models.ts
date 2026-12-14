@@ -448,14 +448,30 @@ import '../../core/index';
     box(0.99, 0.06, 0.69, 0xd4a017, 0, 0.03, 0.32, lid, 0x332200); box(0.14, 0.18, 0.06, 0xf2c230, 0, 0.0, 0.67, lid, 0x664400);
     var glowM = new THREE.MeshBasicMaterial({ color: 0xffe48a, transparent: true, opacity: 0, depthWrite: false });
     var gl = mesh(geo('box', 0.8, 0.02, 0.5), glowM, 0, 0.5, 0, root);
+    // rayon de lumière dorée au-dessus d'un coffre fermé : on le repère de loin (une cinquantaine de mètres)
+    var beamM = new THREE.MeshBasicMaterial({ color: 0xffd45a, map: beamTex(), transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    var beam = mesh(beamGeo(), beamM, 0, 6.4, 0, root); beam.renderOrder = 2;
     root.userData.lid = lid; root.userData.open = 0; root.userData.target = 0; root.userData.glow = glowM;
     root.userData.setOpen = function (o, instant) { root.userData.target = o ? 1 : 0; if (instant) { root.userData.open = root.userData.target; lid.rotation.x = -1.3 * root.userData.open; } };
     root.userData.tick = function (dt, t) {
       var u = root.userData; if (u.open !== u.target) { u.open += Math.sign(u.target - u.open) * Math.min(Math.abs(u.target - u.open), dt * 3.2); var e = ease(u.open); lid.rotation.x = -1.3 * e - Math.sin(e * PI) * 0.25; glowM.opacity = Math.sin(e * PI) * 0.9; }
       if (!u.target) { root.scale.y = 1 + Math.max(0, Math.sin(t * 2.2 + root.position.x)) * 0.03; } else root.scale.y = 1;
+      var bo = (1 - u.open) * (0.32 + 0.1 * Math.sin(t * 2.4 + root.position.z)); beamM.opacity = bo; beam.visible = bo > 0.01;
+      beam.rotation.y = t * 0.6;
     };
     return root;
   };
+  var beamG = null, beamT = null;
+  function beamGeo() { if (!beamG) { beamG = new THREE.CylinderGeometry(0.22, 0.5, 12, 10, 1, true); beamG.userData.shared = true; } return beamG; }
+  function beamTex() {
+    if (beamT) return beamT;
+    var cv = document.createElement('canvas'); cv.width = 4; cv.height = 64;
+    var c = cv.getContext('2d'), g = c.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.55, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,1)');
+    c.fillStyle = g; c.fillRect(0, 0, 4, 64);
+    beamT = new THREE.CanvasTexture(cv); beamT.userData = { shared: true };
+    return beamT;
+  }
   M.forge = function () {
     var g = new THREE.Group();
     box(1.6, 0.3, 1.3, 0x4c4c52, 0, 0.15, 0, g); box(1.45, 0.7, 1.15, 0x6c6c72, 0, 0.62, 0, g); box(1.7, 0.16, 1.4, 0x55555b, 0, 1.03, 0, g);

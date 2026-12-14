@@ -150,8 +150,8 @@ import effectsCfg from './config/effects.json';
     neige: ['montagne', 'lac'], volcan: ['montagne', 'desert'], lac: ['plaine', 'foret', 'neige']
   };
   D.SIZES = [
-    { id: 'petite', label: 'Petite', R: 30, w: 0.35, veins: 2, chests: 1 },
-    { id: 'moyenne', label: 'Moyenne', R: 52, w: 0.35, veins: 2, chests: 1.5 },
+    { id: 'petite', label: 'Petite', R: 30, w: 0.35, veins: 2, chests: 2 },
+    { id: 'moyenne', label: 'Moyenne', R: 52, w: 0.35, veins: 2, chests: 2.5 },
     { id: 'vaste', label: 'Vaste', R: 85, w: 0.2, veins: 4, chests: 2.5 },
     { id: 'immense', label: 'Immense', R: 130, w: 0.1, veins: 6, chests: 4 }
   ];
@@ -236,4 +236,4 @@ import effectsCfg from './config/effects.json';
     if (c.dayLen < c.councilLen + 20) c.dayLen = c.councilLen + 20;
     return c;
   };
-  D.BASE_HP = balance.baseHp; D.SPRINT_MIN = balance.sprintMin;
+  D.BASE_HP = balance.baseHp; D.SPRINT_MIN = balance.sprintMin; D.SPRINT_DRAIN = balance.sprintDrain;     // endurance perdue par seconde de course

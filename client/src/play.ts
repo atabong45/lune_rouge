@@ -186,7 +186,7 @@ import './render';
     if (k === 'gdone') { gather = null; if (e.got && e.got.length) { toast(e.got.join(', '), 'loot'); if (e.kind === 'tree' || e.kind === 'ore') Sfx.play('loot', 0.6); } return; }
     if (k === 'hitres') return;
     if (k === 'obj') return objEvent(e);
-    if (k === 'chest') { o = rt.C.chests[e.i]; if (o) { o.x = e.x; o.z = e.z; o.y = T.height(e.x, e.z); o.open = false; rt.refreshChest(o); buildGrid(); } return; }
+    if (k === 'chest') { forgetChest(G.viewZone, e.i); o = rt.C.chests[e.i]; if (o) { o.x = e.x; o.z = e.z; o.y = T.height(e.x, e.z); o.open = false; rt.refreshChest(o); buildGrid(); } return; }
     if (k === 'struct') {
       o = { id: e.s.id, k: e.s.k, x: e.s.x, z: e.s.z, y: T.height(e.s.x, e.s.z), perm: e.s.perm, until: e.s.until };
       rt.C.structs.push(o); rt.addStruct(o); addGridObj(o, 0.95); Sfx.at('place', dist2me(o)); FX.burst(o.x, o.y + 0.3, o.z, { n: 14, color: 0xd9d2c0, speed: 2.5, up: 2, grav: 3, size: 0.24, life: 0.6 });
@@ -221,9 +221,22 @@ import './render';
       o.alive = false; rt.refresh(o); rt.wobble(o, 1); if (vol > 0) { Sfx.play('rustle', vol); Sfx.play('pick', vol); }
       FX.burst(o.x, o.y + 0.7, o.z, { n: 12, colors: [0xd4203f, 0x3a8a36, 0x4a9e42], speed: 2.2, up: 2.8, size: 0.13, life: 0.6, spread: 0.8 });
     } else if (kind === 'chest') {
-      o.open = true; rt.refreshChest(o); if (vol > 0) Sfx.play('chest', vol);
+      o.open = true; rt.refreshChest(o); forgetChest(G.viewZone, e.i); if (vol > 0) Sfx.play('chest', vol);
       FX.burst(o.x, o.y + 0.7, o.z, { n: 26, colors: [0xffe07a, 0xfff6c8, 0xffb830], glow: true, speed: 2.4, up: 4.5, grav: 5, size: 0.13, life: 1.1, spread: 0.5 });
     }
+  }
+  // Coffres aperçus : la carte les montre par zone ; un petit tintement quand on passe à moins de 20 m d'un coffre fermé
+  function forgetChest(zid, i) { var s = G.chestSeen && G.chestSeen[zid]; if (s) delete s[i]; }
+  function chestHints() {
+    if (!rt) return;
+    var seen = (G.chestSeen = G.chestSeen || {}), zs = seen[G.viewZone] || (seen[G.viewZone] = {});
+    rt.C.chests.forEach(function (o, i) {
+      if (o.open) { o._near = false; delete zs[i]; return; }
+      var d = Math.hypot(o.x - me.x, o.z - me.z);
+      if (d < 45) zs[i] = true;
+      if (d < 20 && !o._near) { o._near = true; Sfx.play('twinkle', 0.7); }
+      else if (d > 28) o._near = false;
+    });
   }
   function smokePuff(x, z, red) { FX.burst(x, T.height(x, z) + 1.2, z, { n: 28, colors: [0x23262f, 0x3d4250, red ? 0xff3a2a : 0xffffff], speed: 4, up: 3, size: 0.26, life: 0.8 }); }
 
@@ -615,7 +628,7 @@ import './render';
     }
     if (me.turnTo != null) { me.yaw += angDiff(me.yaw, me.turnTo) * Math.min(1, dt * 35); if (me.swing < 0) me.turnTo = null; }
     if (sprint) me.stamRest = 0.8; else if (me.stamRest > 0) me.stamRest -= dt;
-    me.stamina = clamp(me.stamina + (sprint ? -20 : me.stamRest > 0 ? 0 : 16 * mods.stamRegen * (maxStam / 100)) * dt, 0, maxStam);
+    me.stamina = clamp(me.stamina + (sprint ? -D.SPRINT_DRAIN : me.stamRest > 0 ? 0 : 16 * mods.stamRegen * (maxStam / 100)) * dt, 0, maxStam);
     P.hud.maxStam = maxStam; P.hud.winded = me.winded;
     me.moveAmt += ((moved > 0.0005 ? 1 : 0) - me.moveAmt) * Math.min(1, dt * 10);
     me.sprinting = sprint;
@@ -776,7 +789,7 @@ import './render';
     if (!G) return;
     if (pendingZone) { var pz = pendingZone; pendingZone = null; loadZone(pz); }
     if (!rt) return;
-    if (!G.over) { if (me.alive) updatePlayer(dt); else updateSpectate(); }
+    if (!G.over) { if (me.alive) { updatePlayer(dt); chestHints(); } else updateSpectate(); }
     else if (me.model && me.alive) { me.model.pose({ phase: me.phase, amt: 0, t: G.time, swing: -1, roll: -1 }); }
     var vdt = FX.hitStop > 0 ? dt * 0.06 : dt;
     updateAnimals(vdt);

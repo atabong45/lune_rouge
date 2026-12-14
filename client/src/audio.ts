@@ -82,6 +82,7 @@ import '../../core/index';
     orebreak: function (v) { noise({ dur: 0.18, f: 2600, to: 900, vol: 0.25 * v, q: 0.8 }); for (var i = 0; i < 3; i++) tone({ f: rnd(1800, 3200), dur: 0.12, vol: 0.1 * v, at: 0.03 * i, type: 'triangle' }); },
     pick: function (v) { tone({ f: 520, to: 880, dur: 0.07, type: 'triangle', vol: 0.2 * v }); },
     rustle: function (v) { noise({ dur: 0.16, f: 3000, to: 1800, vol: 0.12 * v, q: 0.5 }); },
+    twinkle: function (v) { [1568, 2093, 2637, 3136].forEach(function (f, i) { tone({ f: f, dur: 0.22, type: 'triangle', vol: 0.06 * v, at: i * 0.09 }); }); },
     loot: function (v) { [660, 880, 1320].forEach(function (f, i) { tone({ f: f, dur: 0.12, type: 'triangle', vol: 0.16 * v, at: i * 0.06 }); }); },
     chest: function (v) { tone({ f: 140, to: 220, dur: 0.18, type: 'sawtooth', vol: 0.12 * v, lp: 800 }); [784, 988, 1175, 1568].forEach(function (f, i) { tone({ f: f, dur: 0.16, type: 'triangle', vol: 0.15 * v, at: 0.16 + i * 0.07 }); }); },
     craft: function (v) { tone({ f: 900, to: 700, dur: 0.05, type: 'square', vol: 0.1 * v, lp: 2500 }); tone({ f: 1100, to: 800, dur: 0.05, type: 'square', vol: 0.1 * v, at: 0.1, lp: 2500 }); tone({ f: 1320, dur: 0.16, type: 'triangle', vol: 0.16 * v, at: 0.2 }); },

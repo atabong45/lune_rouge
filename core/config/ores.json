@@ -25,7 +25,7 @@
         1,
         2
       ],
-      "respawn": 480
+      "respawn": 300
     },
     "netherite": {
       "minTool": 2,
@@ -42,17 +42,18 @@
       "cuivre": 1
     },
     "foret": {
-      "cuivre": 0.6,
-      "fer": 0.4
+      "cuivre": 0.55,
+      "fer": 0.4,
+      "diamant": 0.05
     },
     "desert": {
-      "fer": 0.7,
-      "diamant": 0.3
+      "fer": 0.65,
+      "diamant": 0.35
     },
     "montagne": {
       "cuivre": 0.15,
-      "fer": 0.6,
-      "diamant": 0.25
+      "fer": 0.55,
+      "diamant": 0.3
     },
     "neige": {
       "fer": 0.6,
@@ -76,8 +77,8 @@
       3
     ],
     "diamant": [
-      1,
-      2
+      2,
+      3
     ],
     "netherite": [
       1,

@@ -1,6 +1,7 @@
 {
   "baseHp": 30,
   "sprintMin": 0.2,
+  "sprintDrain": 10,
   "fistDmg": 3,
   "hitInterval": {
     "human": 0.6,
