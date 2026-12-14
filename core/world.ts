@@ -304,7 +304,7 @@ import './data';
     T.color = function (x, z, h, out) {
       colB(A, x, z, h, out);
       if (B) { var w = wB(x, z); if (w > 0.001) { colB(B, x, z, h, tmpc); mix(out, out, tmpc, w); } }
-      var v = 0.94 + noise(x * 0.5, z * 0.5, s + 40) * 0.12;
+      var v = 0.95 + noise(x * 0.13, z * 0.13, s + 40) * 0.1;   // variation douce, sans taches d'un sommet à l'autre
       out[0] *= v; out[1] *= v; out[2] *= v;
       return out;
     };

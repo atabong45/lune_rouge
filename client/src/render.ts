@@ -145,6 +145,52 @@ import '../../core/index';
     return o;
   }
 
+  // texture de détail du sol, générée (aucun fichier) : R grain fin, G grandes taches douces, B stries de roche
+  function detailTex() {
+    var N = 256, data = new Uint8Array(N * N * 4);
+    function lat(f, seed) {      // bruit de valeur qui se répète (la texture se raccorde sur ses bords)
+      var g = new Float32Array(f * f), st = seed;
+      for (var q = 0; q < f * f; q++) { st = (st * 16807) % 2147483647; g[q] = st / 2147483647; }
+      return function (u, v) {
+        var fx = u * f, fy = v * f, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+        tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+        var x0 = ix % f, x1 = (ix + 1) % f, y0 = iy % f, y1 = (iy + 1) % f;
+        var a = g[y0 * f + x0], b = g[y0 * f + x1], c = g[y1 * f + x0], d = g[y1 * f + x1];
+        return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
+      };
+    }
+    var n4 = lat(4, 53), n8 = lat(8, 11), n16 = lat(16, 23), n32 = lat(32, 37), n64 = lat(64, 41);
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var u = x / N, v = y / N, q = (y * N + x) * 4;
+      var grain = 0.5 * n64(u, v) + 0.3 * n32(u, v) + 0.2 * n16(u, v);
+      var blot = 0.6 * n4(u, v) + 0.4 * n8(u, v);
+      var rock = 0.55 * (1 - Math.abs(2 * n16(u, v * 0.5 + 0.13) - 1)) + 0.25 * n32(u, v) + 0.2 * (1 - Math.abs(2 * n8(u, v) - 1));
+      data[q] = grain * 255; data[q + 1] = blot * 255; data[q + 2] = rock * 255; data[q + 3] = 255;
+    }
+    var t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true; t.needsUpdate = true;
+    return t;
+  }
+  // sol : ombrage doux (plus de facettes), grain fin + taches + roche sur les pentes raides
+  function groundMat() {
+    var m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0 }), tex = detailTex();
+    m.onBeforeCompile = function (sh) {
+      sh.uniforms.uDetail = { value: tex };
+      sh.vertexShader = 'varying vec3 vWPos;\nvarying vec3 vWN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n vWN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = 'uniform sampler2D uDetail;\nvarying vec3 vWPos;\nvarying vec3 vWN;\n' + sh.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\n' +
+        ' vec3 dA = texture2D(uDetail, vWPos.xz * 0.09).rgb;\n' +
+        ' vec3 dB = texture2D(uDetail, vWPos.xz * 0.021 + 0.37).rgb;\n' +
+        ' float rk = smoothstep(0.24, 0.52, 1.0 - clamp(normalize(vWN).y, 0.0, 1.0));\n' +
+        ' float st = texture2D(uDetail, vec2(vWPos.x + vWPos.z, vWPos.y * 1.8) * 0.06).b;\n' +
+        ' vec3 rockC = mix(diffuseColor.rgb, vec3(0.52, 0.5, 0.48), 0.4) * (0.7 + 0.55 * st);\n' +
+        ' diffuseColor.rgb = mix(diffuseColor.rgb * (0.84 + 0.22 * dA.r + 0.12 * (dB.g - 0.5)), rockC, rk * 0.8);');
+    };
+    return m;
+  }
+
   var MATS = null;
   function mats() {
     if (MATS) return MATS;
@@ -163,15 +209,19 @@ import '../../core/index';
       sh.fragmentShader = 'uniform float uTime;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * (0.42 + 0.2 * sin(uTime * 2.6 + vViewPosition.x * 0.7));');
     };
-    var water = new THREE.MeshPhongMaterial({ color: 0x3f96d8, transparent: true, opacity: 0.74, shininess: 90, specular: 0xbfe6ff, flatShading: true, depthWrite: false });
+    // eau lissée : la normale suit la houle (calculée dans le shader) au lieu de facettes
+    var water = new THREE.MeshPhongMaterial({ color: 0x3f96d8, transparent: true, opacity: 0.74, shininess: 90, specular: 0xbfe6ff, depthWrite: false });
     water.onBeforeCompile = function (sh) {
       sh.uniforms.uTime = U.uTime;
-      sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>',
+        ' float wa = position.x * 0.55 + uTime * 1.5, wb = position.z * 0.7 + uTime * 1.1, wc = (position.x + position.z) * 1.3 + uTime * 2.3;\n' +
+        ' vec3 objectNormal = normalize(vec3(-2.5 * (0.0495 * cos(wa) + 0.039 * cos(wc)), 1.0, -2.5 * (-0.056 * sin(wb) + 0.039 * cos(wc))));\n' +
+        '#ifdef USE_TANGENT\n vec3 objectTangent = vec3( tangent.xyz );\n#endif').replace('#include <begin_vertex>',
         '#include <begin_vertex>\n transformed.y += sin(position.x * 0.55 + uTime * 1.5) * 0.09 + cos(position.z * 0.7 + uTime * 1.1) * 0.08 + sin((position.x + position.z) * 1.3 + uTime * 2.3) * 0.03;');
     };
     MATS = {
       veg: veg, crystal: crystal, water: water,
-      ground: new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 0 }),
+      ground: groundMat(),
       rock: new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 8 }),
       lava: new THREE.MeshBasicMaterial({ color: 0xff5a14 }),
       heat: new THREE.MeshBasicMaterial({ color: 0xff7a22, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
@@ -222,9 +272,22 @@ import '../../core/index';
       // au-delà de la frontière, le relief est adouci pour laisser voir le ciel
       h = capH(T, x, z, h);
       var pk = h > 0.15 ? pathK(x, z) : 0; if (pk > 0) { c3[0] += (0.56 - c3[0]) * pk * 0.75; c3[1] += (0.45 - c3[1]) * pk * 0.75; c3[2] += (0.31 - c3[2]) * pk * 0.75; }
-      var vr = 0.94 + 0.12 * (((i * 7349 + j * 9151) % 97) / 97);
-      pos[k] = x; pos[k + 1] = h; pos[k + 2] = z; col[k] = c3[0] * vr; col[k + 1] = c3[1] * vr; col[k + 2] = c3[2] * vr; k += 3;
+      pos[k] = x; pos[k + 1] = h; pos[k + 2] = z; col[k] = c3[0]; col[k + 1] = c3[1]; col[k + 2] = c3[2]; k += 3;
     }
+    // ombres douces peintes sur le sol sous les arbres, buissons et rochers (décalées à l'opposé du soleil)
+    var shd = new Float32Array(n * n);
+    function shadeAt(cx, cz, rad, amt) {
+      var i0 = Math.max(0, Math.floor((cx - rad + half) / step)), i1 = Math.min(n - 1, Math.ceil((cx + rad + half) / step));
+      var j0 = Math.max(0, Math.floor((cz - rad + half) / step)), j1 = Math.min(n - 1, Math.ceil((cz + rad + half) / step));
+      for (var jj = j0; jj <= j1; jj++) for (var ii = i0; ii <= i1; ii++) {
+        var dx = -half + ii * step - cx, dz = -half + jj * step - cz, d2 = (dx * dx + dz * dz) / (rad * rad);
+        if (d2 < 1) { var q = jj * n + ii, a2 = amt * (1 - d2); shd[q] = Math.max(shd[q], a2) + Math.min(shd[q], a2) * 0.25; }
+      }
+    }
+    C.trees.forEach(function (t) { shadeAt(t.x - 0.4 * t.s, t.z - 0.27 * t.s, 2.4 * t.s, 0.36); });
+    C.bushes.forEach(function (b) { shadeAt(b.x, b.z, 1.2 * b.s, 0.26); });
+    C.ores.forEach(function (o) { shadeAt(o.x, o.z, 1.4 * o.s, 0.26); });
+    for (i = 0; i < n * n; i++) if (shd[i] > 0) { var f = 1 - Math.min(0.5, shd[i]); col[i * 3] *= f; col[i * 3 + 1] *= f; col[i * 3 + 2] *= f; }
     for (j = 0; j < n - 1; j++) for (i = 0; i < n - 1; i++) { var a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
     var tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); tg.setAttribute('color', new THREE.BufferAttribute(col, 3)); tg.setIndex(idx);
@@ -548,6 +611,15 @@ import '../../core/index';
   function initSky() {
     sky = { g: new THREE.Group(), clouds: [], birds: [] };
     scene.add(sky.g);
+    // voûte en dégradé : couleur du brouillard à l'horizon, plus profonde au zénith
+    var domeMat = new THREE.ShaderMaterial({
+      uniforms: { uTop: { value: new THREE.Color(0x3d7fd0) }, uHor: { value: new THREE.Color(0x9fd3ee) } },
+      vertexShader: 'varying vec3 vP;\nvoid main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 uTop;\nuniform vec3 uHor;\nvarying vec3 vP;\nvoid main() { float h = clamp(normalize(vP).y, 0.0, 1.0); gl_FragColor = vec4(mix(uHor, uTop, pow(h, 0.6)), 1.0); }',
+      side: THREE.BackSide, depthWrite: false, fog: false
+    });
+    sky.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), domeMat);
+    sky.dome.renderOrder = -10; sky.dome.frustumCulled = false; sky.g.add(sky.dome);
     function disc(r, color, glowC) {
       var c = document.createElement('canvas'); c.width = c.height = 128; var x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
       g.addColorStop(0, color); g.addColorStop(r, color); g.addColorStop(r + 0.03, glowC); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -582,7 +654,7 @@ import '../../core/index';
     sky.g.position.copy(cp);
     sky.sun.position.set(0.45, 0.62, 0.38).normalize().multiplyScalar(Dd); sky.sun.scale.setScalar(Dd * 0.32);
     sky.moon.position.set(-0.42, 0.5, -0.62).normalize().multiplyScalar(Dd); sky.moon.scale.setScalar(Dd * 0.42);
-    sky.stars.scale.setScalar(Dd * 0.98); sky.stars.rotation.y = t * 0.004;
+    sky.stars.scale.setScalar(Dd * 0.98); sky.stars.rotation.y = t * 0.004; sky.dome.scale.setScalar(Dd * 0.99);
     for (i = 0; i < sky.clouds.length; i++) {
       var c = sky.clouds[i]; c.position.x += dt * (1.6 + i * 0.12);
       if (c.position.x - cp.x > 190) c.position.x -= 380; if (c.position.x - cp.x < -190) c.position.x += 380;
@@ -603,6 +675,7 @@ import '../../core/index';
   // Render.nightLum (réglage « Nuits ») : 0 sombres, 1 normales, 2 claires.
   Render.nightLum = 1;
   var RED_NIGHT = new THREE.Color(0x3a0b1c), NIGHT_HEMI = new THREE.Color(0xc79ab8);
+  var DAY_TOP = new THREE.Color(0x2f6fc4), NIGHT_TOP = new THREE.Color(0x03030d), tmpTop = new THREE.Color();
   var NIGHT_SKY = new THREE.Color(0x070d22), tmpSky = new THREE.Color(), tmpHemi = new THREE.Color(), tmpFog = new THREE.Color(), DUSK = new THREE.Color(0xff9a5a);
   // k : 0 (nuit) .. 1 (plein jour) ; skyHex : teinte du biome ; near/far : brouillard
   Render.atmosphere = function (k, skyHex, near, far, brume) {
@@ -621,6 +694,10 @@ import '../../core/index';
     sun.color.setHex(k > 0.62 ? 0xfff2d6 : k > 0.34 ? 0xffb070 : 0xb48cc0);
     var dim = camera.far; camera.far = Math.max(far * 1.6, 60); if (dim !== camera.far) camera.updateProjectionMatrix();
     if (sky) {
+      var du = sky.dome.material.uniforms;
+      du.uHor.value.copy(tmpFog);
+      tmpTop.copy(NIGHT_TOP).lerp(DAY_TOP, k);
+      du.uTop.value.copy(tmpFog).lerp(tmpTop, brume ? 0.15 : 0.55);
       var night = clamp((0.5 - k) / 0.28, 0, 1);
       sky.stars.material.opacity = night * 0.9; sky.stars.visible = night > 0.02;
       sky.moon.material.opacity = night; sky.moon.visible = night > 0.02;
