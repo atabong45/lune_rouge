@@ -775,6 +775,11 @@ import './render';
       if (wolfView) { near = 22; far = 78; } else { near = 3; far = 26 + st.vis * 1.4; }
     } else if (k < 1) { var q = clamp((k - 0.3) / 0.7, 0, 1); near = lerp(10, 70, q); far = lerp(60, far, q); }
     if (zone.brume) far = Math.min(far, 42);
+    // près de la frontière, le brouillard s'épaissit : le monde se perd dans la brume au lieu de buter sur un mur
+    if (me.alive && T) {
+      var de = T.radiusAt(Math.atan2(me.z, me.x)) - Math.hypot(me.x, me.z), ek = clamp((24 - de) / 24, 0, 1);
+      if (ek > 0) { far = Math.min(far, lerp(far, 45, ek * 0.6)); near = Math.min(near, lerp(near, 5, ek * 0.8)); }
+    }
     Render.atmosphere(k, D.BIOMES[zone.biome].sky, near, far, zone.brume);
     Render.torch.intensity = (night && !wolfView) ? 1.15 + Math.sin(G.time * 13) * 0.06 + Math.sin(G.time * 29) * 0.04 : 0; Render.torch.distance = 15 + st.vis;
     var v = viewPos(), bio = T.biomeAt(v.x, v.z);

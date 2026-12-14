@@ -241,11 +241,13 @@ import './data';
         case 'foret': return 1.5 + 3.6 * fbm(x * 0.026, z * 0.026, s + 2, 3);
         case 'desert': n = fbm(x * 0.022, z * 0.022, s + 3, 3); return 1 + 3.4 * (1 - Math.abs(2 * n - 1)) + 1.2 * noise(x * 0.12, z * 0.12, s + 4);
         case 'montagne':
-          n = fbm(x * 0.02, z * 0.02, s + 5, 4); r = 1 - Math.abs(2 * n - 1);
-          return 2 + (6 + 24 * Math.pow(r, 1.7)) * (0.25 + 0.75 * smooth(0.1, 0.6, d)) + 1.5 * noise(x * 0.1, z * 0.1, s + 6);
+          // crêtes adoucies (le haut des crêtes est arrondi) et moins hautes qu'avant : 16 m au lieu de 24
+          n = fbm(x * 0.017, z * 0.017, s + 5, 4); r = 1 - Math.abs(2 * n - 1); r = r * r * (3 - 2 * r);
+          return 2 + (5 + 16 * Math.pow(r, 1.4)) * (0.25 + 0.75 * smooth(0.1, 0.6, d)) + 1.0 * noise(x * 0.08, z * 0.08, s + 6);
         case 'neige':
           n = fbm(x * 0.02, z * 0.02, s + 9, 3); r = 1 - Math.abs(2 * n - 1);
-          return 2 + 5 * fbm(x * 0.03, z * 0.03, s + 10, 3) + 14 * Math.pow(r, 2) * smooth(0.25, 0.85, d);
+          r = r * r * (3 - 2 * r);
+          return 2 + 4 * fbm(x * 0.026, z * 0.026, s + 10, 3) + 10 * Math.pow(r, 2) * smooth(0.25, 0.85, d);
         case 'volcan': return 1.5 + 2.2 * fbm(x * 0.03, z * 0.03, s + 7, 3) + volH(x, z);
         case 'lac': return 1.6 + 2.0 * fbm(x * 0.03, z * 0.03, s + 8, 3) + lakeH(x, z);
       }
@@ -263,7 +265,7 @@ import './data';
       if (B) { var w = wB(x, z); if (w > 0.001) h = lerp(h, baseH(B, x, z), w); }
       if (zone.id === 0) h = lerp(1.3 + 0.4 * noise(x * 0.1, z * 0.1, s), h, smooth(12, 34, d));
       var rb = radiusAt(Math.atan2(z, x));
-      if (d > rb - 8) h += Math.pow((d - (rb - 8)) / 8, 1.8) * 7;
+      if (d > rb - 14) h += Math.pow(Math.min(1.6, (d - (rb - 14)) / 14), 1.8) * 4;     // le sol remonte doucement vers la frontière
       return h;
     }
     T.height = height;
@@ -289,8 +291,8 @@ import './data';
         case 'foret': mix(o, C.forA, C.forB, n); if (n2 > 0.82) mix(o, o, C.dirt, 0.35); if (h < 0.3) mix(o, C.sand, o, smooth(-0.2, 0.3, h)); break;
         case 'desert': mix(o, C.sandA, C.sandB, n); if (noise(x * 0.04, z * 0.04, s + 32) > 0.7) mix(o, o, C.redrock, 0.35); break;
         case 'montagne':
-          if (h < 2.6) mix(o, C.grassB, C.rock, smooth(1.5, 2.6, h)); else if (h < 17) mix(o, C.rock, C.rock2, n); else mix(o, C.rock2, C.snow, smooth(17, 21, h)); break;
-        case 'neige': mix(o, C.snow, C.ice, n * 0.7); if (h > 8) mix(o, o, C.rock2, smooth(8, 16, h) * 0.4); break;
+          if (h < 2.6) mix(o, C.grassB, C.rock, smooth(1.5, 2.6, h)); else if (h < 13) mix(o, C.rock, C.rock2, n); else mix(o, C.rock2, C.snow, smooth(13, 17, h)); break;
+        case 'neige': mix(o, C.snow, C.ice, n * 0.7); if (h > 7) mix(o, o, C.rock2, smooth(7, 12, h) * 0.4); break;
         case 'volcan':
           mix(o, C.ash, C.ash2, n);
           if (T.vol) { var dv = Math.hypot(x - T.vol.x, z - T.vol.z); if (dv < T.vol.rimR * 1.05) mix(o, o, C.lavaGlow, smooth(T.vol.rimR * 1.05, T.vol.rimR * 0.45, dv) * 0.75); }

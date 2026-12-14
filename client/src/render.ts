@@ -200,15 +200,28 @@ import '../../core/index';
     var group = new THREE.Group(), R = zone.R, half = R * 1.22, i, j;
     var rt = { zone: zone, T: T, C: C, group: group, chestMesh: [], structMesh: [], tombMesh: [], disposables: [], anims: [], wobs: [], smokers: [], fires: [] };
 
-    // terrain
-    var step = clamp(R / 30, 1.5, 4.2), n = Math.floor(2 * half / step) + 1;
+    // chemins vers les zones voisines : un sentier de terre battue, une trouée dans la lisière et un panneau au bout
+    var paths = zone.neighbors.map(function (nb) { var Z = world.zones[nb]; return { a: Math.atan2(Z.my - zone.my, Z.mx - zone.mx), z: Z }; });
+    paths.forEach(function (p) { p.c = Math.cos(p.a); p.s = Math.sin(p.a); });
+    rt.paths = paths;
+    function pathK(x, z) {
+      var k = 0;
+      for (var q = 0; q < paths.length; q++) {
+        var p = paths[q], along = x * p.c + z * p.s, perp = Math.abs(-x * p.s + z * p.c);
+        if (along < (zone.id === 0 ? 9 : R * 0.3) || perp > 1.9) continue;
+        k = Math.max(k, smoothK(1.9, 0.9, perp) * smoothK(R * 0.3 - 2, R * 0.3 + 6, along));
+      }
+      return k;
+    }
+    // terrain (maillage plus fin qu'avant pour des pentes moins anguleuses)
+    var step = clamp(R / 34, 1.2, 2.5), n = Math.floor(2 * half / step) + 1;
     var pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), idx = [], k = 0, c3 = [0, 0, 0];
     for (j = 0; j < n; j++) for (i = 0; i < n; i++) {
       var x = -half + i * step, z = -half + j * step, h = T.height(x, z);
       T.color(x, z, h, c3);
       // au-delà de la frontière, le relief est adouci pour laisser voir le ciel
-      var rr = Math.hypot(x, z), rbb = T.radiusAt(Math.atan2(z, x)), cap = 8 + Math.max(0, rr - rbb + 3) * 0.85;
-      if (rr > rbb - 3 && h > cap) h = cap + (h - cap) * 0.1;
+      h = capH(T, x, z, h);
+      var pk = h > 0.15 ? pathK(x, z) : 0; if (pk > 0) { c3[0] += (0.56 - c3[0]) * pk * 0.75; c3[1] += (0.45 - c3[1]) * pk * 0.75; c3[2] += (0.31 - c3[2]) * pk * 0.75; }
       var vr = 0.94 + 0.12 * (((i * 7349 + j * 9151) % 97) / 97);
       pos[k] = x; pos[k + 1] = h; pos[k + 2] = z; col[k] = c3[0] * vr; col[k + 1] = c3[1] * vr; col[k + 2] = c3[2] * vr; k += 3;
     }
@@ -231,7 +244,10 @@ import '../../core/index';
       var hm = new THREE.Mesh(hg, MT.heat); hm.position.set(T.lava.x, T.lava.y + 0.6, T.lava.z); group.add(hm); rt.disposables.push(hg);
       rt.lava = T.lava;
     }
-    // frontière (brume légère)
+    // frontière : une lisière naturelle selon le biome (le brouillard s'épaissit à l'approche, voir play.ts) ;
+    // le rideau ne reste que pour une zone envahie par la brume, qui est un danger
+    buildEdge(rt, world, zone, T, MT, paths);
+    if (zone.brume) {
     var N = 96, rp = [], ri = [];
     for (i = 0; i <= N; i++) {
       var ang = i / N * Math.PI * 2, rb = T.radiusAt(ang) - 1.5, rx = Math.cos(ang) * rb, rz = Math.sin(ang) * rb, ry = T.height(rx, rz);
@@ -239,7 +255,8 @@ import '../../core/index';
       if (i < N) { var q = i * 2; ri.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
     }
     var rgm = new THREE.BufferGeometry(); rgm.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rgm.setIndex(ri);
-    rt.ring = new THREE.Mesh(rgm, zone.brume ? MT.ringBrume : MT.ring); group.add(rt.ring); rt.disposables.push(rgm);
+    rt.ring = new THREE.Mesh(rgm, MT.ringBrume); group.add(rt.ring); rt.disposables.push(rgm);
+    }
 
     // arbres
     var tc = [], ts = [], tb = [];
@@ -379,6 +396,61 @@ import '../../core/index';
     }
   }
 
+  // hauteur affichée : au-delà de la frontière, le relief est adouci pour laisser voir le ciel
+  function capH(T, x, z, h) {
+    var rr = Math.hypot(x, z), rbb = T.radiusAt(Math.atan2(z, x)), cap = 8 + Math.max(0, rr - rbb + 3) * 0.85;
+    return rr > rbb - 3 && h > cap ? cap + (h - cap) * 0.1 : h;
+  }
+  function smoothK(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+  // lisière de la zone : arbres serrés, rochers, dunes ou congères selon le biome, avec une trouée à chaque chemin
+  function buildEdge(rt, world, zone, T, MT, paths) {
+    var rng = LR.rng((world.seed ^ (zone.id * 4513 + 77)) >>> 0), lists = { conifer: [], coniferSnow: [], broad: [], stone: [], mound: [], cactus: [], reed: [] };
+    var per = 2 * Math.PI * zone.R, cnt = Math.min(520, Math.round(per / 1.7));
+    for (var i = 0; i < cnt; i++) {
+      var a = (i + rng() * 0.8) / cnt * 6.2832, rb = T.radiusAt(a), gap = false;
+      for (var q = 0; q < paths.length; q++) { var da = Math.abs(Math.atan2(Math.sin(a - paths[q].a), Math.cos(a - paths[q].a))); if (da * rb < 4.5) { gap = true; break; } }
+      if (gap) continue;
+      for (var row = 0; row < 2; row++) {
+        var r = rb + 1.2 + row * 3.4 + rng() * 2.6, x = Math.cos(a) * r, z = Math.sin(a) * r, h = T.height(x, z);
+        if (h < -0.4) { if (h > -1.2) lists.reed.push({ x: x, y: 0, z: z, s: 1 + rng() * 0.5, rot: rng() * 6.28 }); continue; }
+        h = capH(T, x, z, h);
+        var bio = T.biomeAt(x, z, rng), s = 0, k, col = 0;
+        if (bio === 'foret' || bio === 'plaine' || bio === 'lac') { k = rng() < (bio === 'foret' ? 0.65 : 0.35) ? 'conifer' : 'broad'; s = 1.05 + rng() * 0.6; }
+        else if (bio === 'neige') { k = rng() < 0.55 ? 'coniferSnow' : 'mound'; s = k === 'mound' ? 1.8 + rng() * 1.4 : 1.1 + rng() * 0.5; }
+        else if (bio === 'desert') { k = rng() < 0.18 ? 'cactus' : 'stone'; s = k === 'stone' ? 2 + rng() * 2.2 : 1 + rng() * 0.4; col = [0xcfae78, 0xb8955e, 0xd8bb85][(rng() * 3) | 0]; }
+        else { k = 'stone'; s = 2.2 + rng() * 2.6; col = bio === 'volcan' ? [0x3a3234, 0x4a4042][(rng() * 2) | 0] : [0x8d8d92, 0x9c9ca2, 0x77777c][(rng() * 3) | 0]; }
+        lists[k].push({ x: x, y: h, z: z, s: s, rot: rng() * 6.28, col: col });
+      }
+    }
+    for (var key in lists) {
+      var L = lists[key]; if (!L.length) continue;
+      var veg = key === 'conifer' || key === 'coniferSnow' || key === 'broad' || key === 'cactus' || key === 'reed';
+      var inst = Inst(SH[key], veg ? MT.veg : MT.rock, L.length, rt.group);
+      for (var j = 0; j < L.length; j++) {
+        var p = L[j]; inst.set(j, p.x, p.y - 0.15, p.z, p.s, p.s * (0.85 + ((j * 31) % 10) / 30), p.s, p.rot);
+        if (p.col) inst.mesh.setColorAt(j, tmpC.setHex(p.col)); else { var v = 0.82 + ((j * 37) % 100) / 100 * 0.25; inst.mesh.setColorAt(j, tmpC.setRGB(v, v, v)); }
+      }
+      inst.mesh.instanceColor.needsUpdate = true;
+    }
+    // panneaux : au bout de chaque chemin, le nom de la zone voisine (« ??? » si on n'y est jamais allé)
+    paths.forEach(function (p) {
+      var rb = T.radiusAt(p.a) - 9, x = p.c * rb - p.s * 2.7, z = p.s * rb + p.c * 2.7, h = T.height(x, z);
+      if (h < 0) return;
+      var name = p.z.visited || p.z.id === 0 ? p.z.name : '???';
+      var m = signpost(name); m.position.set(x, h, z); m.rotation.y = Math.PI / 2 - p.a; rt.group.add(m);
+      m.traverse(function (o) { if (o.material && o.material.map) rt.disposables.push(o.material.map); });
+    });
+  }
+  function signpost(name) {
+    var g = new THREE.Group();
+    var post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.3, 0.16), new THREE.MeshPhongMaterial({ color: 0x6a4a2b, flatShading: true })); post.position.y = 1.15; g.add(post);
+    var plank = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 1.7), new THREE.MeshPhongMaterial({ color: 0x9c6a35, flatShading: true })); plank.position.set(0, 1.95, 0.35); g.add(plank);
+    var cv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
+    var c = cv.getContext('2d'); c.font = '700 46px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 8; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText('➜ ' + name, 256, 50); c.fillStyle = '#fff3d0'; c.fillText('➜ ' + name, 256, 50);
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false })); sp.scale.set(4.6, 0.86, 1); sp.position.y = 2.85; g.add(sp);
+    return g;
+  }
   function addChest(rt, ch) {
     var m = Mdl.chest(); m.position.set(ch.x, ch.y, ch.z); m.rotation.y = ((ch.spot * 1.7) % 6.28);
     m.userData.setOpen(ch.open, true); rt.group.add(m); return m;
