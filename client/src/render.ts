@@ -251,7 +251,7 @@ import '../../core/index';
     var rt = { zone: zone, T: T, C: C, group: group, chestMesh: [], structMesh: [], tombMesh: [], disposables: [], anims: [], wobs: [], smokers: [], fires: [] };
 
     // chemins vers les zones voisines : un sentier de terre battue, une trouée dans la lisière et un panneau au bout
-    var paths = zone.neighbors.map(function (nb) { var Z = world.zones[nb]; return { a: Math.atan2(Z.my - zone.my, Z.mx - zone.mx), z: Z }; });
+    var paths = T.exits.map(function (e) { return { a: e.a, z: world.zones[e.to] }; });      // mêmes sorties que les règles (core/world.ts)
     // le sentier ne couvre que le dernier tiers du trajet vers le bord : on ne le voit qu'en s'approchant de la frontière
     paths.forEach(function (p) { p.c = Math.cos(p.a); p.s = Math.sin(p.a); var rbp = T.radiusAt(p.a), s0 = zone.id === 0 ? 9 : R * 0.3; p.start = rbp - (rbp - s0) / 3; });
     rt.paths = paths;
@@ -472,7 +472,7 @@ import '../../core/index';
     var per = 2 * Math.PI * zone.R, cnt = Math.min(520, Math.round(per / 1.7));
     for (var i = 0; i < cnt; i++) {
       var a = (i + rng() * 0.8) / cnt * 6.2832, rb = T.radiusAt(a), gap = false;
-      for (var q = 0; q < paths.length; q++) { var da = Math.abs(Math.atan2(Math.sin(a - paths[q].a), Math.cos(a - paths[q].a))); if (da * rb < 4.5) { gap = true; break; } }
+      for (var q = 0; q < paths.length; q++) { var da = Math.abs(Math.atan2(Math.sin(a - paths[q].a), Math.cos(a - paths[q].a))); if (da * rb < T.EXIT_HALF) { gap = true; break; } }
       if (gap) continue;
       for (var row = 0; row < 2; row++) {
         var r = rb + 1.2 + row * 3.4 + rng() * 2.6, x = Math.cos(a) * r, z = Math.sin(a) * r, h = T.height(x, z);

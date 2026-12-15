@@ -193,8 +193,9 @@ import './world';
       if (p.transit > 0) {
         p.transit -= dt;
         if (p.transit <= 0) {
+          var from = p.zone;
           p.zone = p.dest; p.dest = -1; p.x = G.rng.range(-8, 8); p.z = G.rng.range(-8, 8);
-          if (G.hooks.arrive) G.hooks.arrive(p);
+          if (G.hooks.arrive) G.hooks.arrive(p, from);
           arrived(G, p);
         }
       }

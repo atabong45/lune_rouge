@@ -211,6 +211,22 @@ import './data';
     function radiusAt(a) { return R * (1 + 0.09 * Math.sin(3 * a + p1) + 0.05 * Math.sin(5 * a + p2) + 0.03 * Math.sin(8 * a + p3)); }
     T.radiusAt = radiusAt;
 
+    // sorties : un chemin par zone voisine, dans la direction de cette zone sur la carte du monde.
+    // On ne change de zone qu'au bout d'un chemin ; ailleurs, le bord de la zone arrête le joueur.
+    T.EXIT_HALF = 4.5;      // demi-largeur (le long du bord) de la trouée du chemin dans la lisière
+    T.exits = zone.neighbors.map(function (nb) { var Z = world.zones[nb]; return { to: nb, a: Math.atan2(Z.my - zone.my, Z.mx - zone.mx) }; });
+    /** zone voisine dont le chemin passe à moins de `half` du point, s'il est à moins de `margin` du bord ; sinon -1 */
+    T.exitAt = function (x, z, margin, half) {
+      var a = Math.atan2(z, x), rb = radiusAt(a), best = -1, bd = half === undefined ? T.EXIT_HALF : half;
+      if (Math.hypot(x, z) < rb - margin) return -1;
+      for (var q = 0; q < T.exits.length; q++) {
+        var e = T.exits[q], da = Math.abs(Math.atan2(Math.sin(a - e.a), Math.cos(a - e.a))) * rb;
+        if (da < bd) { bd = da; best = e.to; }
+      }
+      return best;
+    };
+    T.exitTo = function (to) { for (var q = 0; q < T.exits.length; q++) if (T.exits[q].to === to) return T.exits[q]; return null; };
+
     // volcan
     if (A === 'volcan' || B === 'volcan') {
       var prim = A === 'volcan';

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Une partie = une Room. Elle fait autorité : moteur de règles + simulation des zones occupées + validation des intentions.
 // Chaque joueur humain a sa propre file de messages (sa « vue ») : rien de caché n'y entre jamais.
-import { D, Effects, Inv, Pow, Rules as R, makeCfg } from './index';
+import { D, Effects, Inv, Pow, Rules as R, makeCfg, terrainOf } from './index';
 import type { CfgInput, Game, GameEvent, Player } from './types';
 import { ZoneSim } from './zonesim';
 import { installAI } from './ai/index';
@@ -59,7 +59,7 @@ export class Room {
     G.collect = true;
     installAI(G);
     G.isViewed = (zid: number): boolean => this.sims.has(zid);
-    G.hooks.arrive = (p: Player): void => { this.sims.get(p.zone)?.placeArrival(p); };
+    G.hooks.arrive = (p: Player, from?: number): void => { this.sims.get(p.zone)?.placeArrival(p, from); };
     this.lastPhase = G.phase;
     for (const p of G.players) if (p.human) {
       Inv.init(p); p.healMult = cfg.foodHeal; R.refresh(p, G);
@@ -215,11 +215,14 @@ export class Room {
     const G = this.G, z = G.world.zones[me.zone];
     if (G.phase === 'assembly') { this.toast(c, 'Les portes du village sont fermées pendant l\'assemblée.', 'warn', 'error'); return; }
     if (G.phase === 'council' || c.arrive > 0 || !z.neighbors.includes(to)) return;
-    const sim = this.sim(me.zone);
-    if (Math.hypot(me.x, me.z) < sim.radiusToward(me.x, me.z) - 26) { this.toast(c, 'Approche-toi de la frontière.', 'warn'); return; }
+    // on ne passe dans une zone voisine qu'au bout du chemin qui y mène (marge large pour le décalage réseau)
+    if (terrainOf(G.world, z).exitAt(me.x, me.z, 26, 9) !== to) { this.toast(c, 'Suis le chemin jusqu\'à sa pancarte pour changer de zone.', 'warn'); return; }
+    if (G.world.zones[to].brume && !z.brume) { this.toast(c, 'La Brume a englouti cette zone : ce chemin est fermé.', 'warn'); return; }
+    const from = me.zone;
     G.fights = G.fights.filter((f) => !(f.wolf === me.id && f.manual));
     me.zone = to; c.gather = null; c.revertT = 0;
-    const ns = this.sim(to), pt = ns.spawnPoint();
+    // on arrive au bout du chemin qui revient vers la zone quittée
+    const ns = this.sim(to), pt = ns.pathPoint(from);
     // on peut bouger tout de suite ; attaque, esquive et récolte attendent 0,5 s ; protégé 3 s tant qu'on n'attaque pas
     me.x = pt.x; me.z = pt.z; c.arrive = 0.5; c.shield = 3; me.iframes = Math.max(me.iframes, 3); c.borderCd = 4; c.credit = 2; c.mvClock = this.clock;
   }

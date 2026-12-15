@@ -147,7 +147,20 @@ export class ZoneSim {
   // ---------- Bots visibles ----------
   private humansHere(): Player[] { return this.G.players.filter((p) => p.human && p.alive && p.zone === this.zone.id && this.host.targetable(p)); }
   /** place un bot qui entre dans la zone */
-  placeArrival(p: Player): void { const pt = this.edgePoint(); p.x = pt.x; p.z = pt.z; }
+  /** un bot qui arrive d'une zone voisine apparaît au bout du chemin qui y mène */
+  placeArrival(p: Player, from?: number): void { const pt = from !== undefined && this.T.exitTo(from) ? this.pathPoint(from) : this.edgePoint(); p.x = pt.x; p.z = pt.z; }
+  /** point d'arrivée au bout du chemin vers la zone `from`, un peu en retrait de la pancarte ; à défaut, un point d'apparition */
+  pathPoint(from: number): { x: number; z: number } {
+    const T = this.T, e = T.exitTo(from);
+    if (e) {
+      const c = Math.cos(e.a), s = Math.sin(e.a), rb = T.radiusAt(e.a);
+      for (const back of [13, 17, 22, 28]) for (const side of [0, 1.5, -1.5]) {
+        const x = c * (rb - back) - s * side, z = s * (rb - back) + c * side;
+        if (T.height(x, z) > 0.15 && !T.inLava(x, z) && !this.blockedAt(x, z, 0.8)) return { x, z };
+      }
+    }
+    return this.spawnPoint();
+  }
   private syncBots(): void {
     for (const p of this.G.players) {
       if (p.human) { this.bots.delete(p.id); continue; }

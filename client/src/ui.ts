@@ -11,7 +11,7 @@ import { PRESETS, presetById } from '../../shared/presets';
   var G = null, me = null, hooks = {};
   var $ = function (id) { return document.getElementById(id); };
   var el = {};
-  var eqTap = { u: -1, t: 0 }, packMode = false, bagTab = 'inv', bagSel = null, craftCat = 'all', lastTap = 0, hpPrev = -1, lastPhaseSoon = false, mapKind = 'view', mapOpenAt = 0, mapHit = [], powerKind = '', lastLogId = 0, councilLogFrom = 0, endTimer = 0;
+  var eqTap = { u: -1, t: 0 }, packMode = false, bagTab = 'inv', bagSel = null, craftCat = 'all', lastTap = 0, hpPrev = -1, lastPhaseSoon = false, mapKind = 'view', powerKind = '', lastLogId = 0, councilLogFrom = 0, endTimer = 0;
   var feedItems = [], bannerT = 0, hudAcc = 0, mapAcc = 0, lastCouncilKey = '';
   // textes du panneau de pouvoir, par rôle
   var POWER_HINT = {
@@ -130,7 +130,7 @@ import { PRESETS, presetById } from '../../shared/presets';
     sndBtn();
     try { var nm = localStorage.getItem('lr_name'); if (nm) el.inName.value = nm; } catch (e) { }
     el.bagClose.onclick = closePanels; el.powerClose.onclick = closePanels;
-    el.mapClose.onclick = function () { if (mapKind === 'border') { P.returnFromBorder(); } closePanels(); };
+    el.mapClose.onclick = closePanels;
     el.bBag.onclick = function () { UI.openBag('inv'); };
     el.bMap.onclick = function () { UI.openMap('view'); };
     el.bAcc.onclick = function () { UI.openChat(); };
@@ -150,11 +150,6 @@ import { PRESETS, presetById } from '../../shared/presets';
     el.specFast.onclick = function () { UI.timeScale = UI.timeScale === 1 ? 3 : 1; el.specFast.textContent = UI.timeScale === 1 ? '⏩ ×3' : '⏸ ×1'; };
     LR.Tips.install();
     el.cAbst.onclick = function () { if (G && G.council) { P.send({ t: 'vote', id: -1 }); } };
-    // choix d'une zone sur la carte : un vrai toucher (appui puis relâché sur la même zone), jamais dans le premier tiers
-    // de seconde après l'ouverture, pour qu'un doigt ou un clic déjà en cours ne choisisse pas une destination à ta place
-    var mapDown = null;
-    el.map.addEventListener('pointerdown', function (e) { mapDown = e.target === el.mapc && performance.now() - mapOpenAt > 350 ? mapPick(e) : null; });
-    el.map.addEventListener('pointerup', function (e) { var z = e.target === el.mapc ? mapPick(e) : null; if (z !== null && z === mapDown) travel(z); mapDown = null; });
   };
 
   UI.attach = function (game) {
@@ -239,7 +234,7 @@ import { PRESETS, presetById } from '../../shared/presets';
       var k = e.key.toLowerCase();
       keys[k] = true;
       if (!G || UI.mode === 'menu' || UI.mode === 'reveal' || UI.mode === 'end') return;
-      if (k === 'escape') { if (UI.mode === 'map' && mapKind === 'border') return; if (UI.mode !== 'council' && UI.mode !== 'power') closePanels(); return; }
+      if (k === 'escape') { if (UI.mode !== 'council' && UI.mode !== 'power') closePanels(); return; }
       if ((k === 'enter' || k === 'c') && UI.mode === 'play') { e.preventDefault(); UI.openChat(); return; }
       if (k === 'i' || k === 'b') { UI.mode === 'bag' ? closePanels() : (UI.mode === 'play' && UI.openBag('inv')); return; }
       if (UI.mode === 'chat') return;
@@ -355,14 +350,13 @@ import { PRESETS, presetById } from '../../shared/presets';
     if (UI.mode !== 'play' || !me || !me.alive) return;
     closeAllPanels(); UI.mode = 'bag'; bagSel = null; if (tab === 'craft') craftCat = 'all'; renderBag(); el.bag.classList.add('on'); Sfx.play('open');
   };
+  // la carte sert seulement à regarder : on change de zone en suivant un chemin jusqu'à sa pancarte
   UI.openMap = function (kind) {
-    if (!G || !me) return;
-    if (UI.mode !== 'play' && kind !== 'border') return;
-    if (UI.mode === 'bag' || UI.mode === 'power') closeAllPanels();
-    mapKind = kind; UI.mode = 'map'; mapOpenAt = performance.now();
-    el.mapTitle.textContent = kind === 'border' ? '🧭 Frontière de la zone' : '🗺️ Carte du monde';
-    el.mapClose.textContent = kind === 'border' ? 'Rester ici' : 'Fermer';
-    el.mapHint.textContent = kind === 'border' ? 'Tu es au bord de la zone. Touche une zone voisine en surbrillance dorée pour t\'y rendre.' : 'Zones découvertes. La Brume (☠) dévore les zones les plus éloignées du centre.';
+    if (!G || !me || UI.mode !== 'play') return;
+    mapKind = kind || 'view'; UI.mode = 'map';
+    el.mapTitle.textContent = '🗺️ Carte du monde';
+    el.mapClose.textContent = 'Fermer';
+    el.mapHint.textContent = 'Zones découvertes. Pour changer de zone, suis un chemin jusqu\'à sa pancarte. La Brume (☠) dévore les zones les plus éloignées du centre.';
     el.map.classList.add('on'); Sfx.play('open');
     requestAnimationFrame(drawMap);
   };
@@ -515,7 +509,6 @@ import { PRESETS, presetById } from '../../shared/presets';
     var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, cw, ch);
     var L = mapLayout(), zs = G.world.zones, cur = G.viewZone, curZ = zs[cur], t = performance.now() / 1000;
     function X(z) { return z.mx * L.sc + L.ox; } function Y(z) { return z.my * L.sc + L.oy; }
-    mapHit = [];
     // routes
     G.world.edges.forEach(function (e) {
       var a = zs[e[0]], b = zs[e[1]];
@@ -535,8 +528,7 @@ import { PRESETS, presetById } from '../../shared/presets';
       c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,.45)'; c.stroke();
       if (z.brume) { c.fillStyle = 'rgba(70,95,70,.82)'; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); }
       else if (G.brumeNext.indexOf(z.id) >= 0) { c.setLineDash([5, 4]); c.strokeStyle = '#9fe08a'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r + 4, 0, 6.2832); c.stroke(); c.setLineDash([]); }
-      if (adj && mapKind === 'border' && (!z.brume || curZ.brume)) { c.strokeStyle = 'rgba(245,196,81,' + (0.6 + 0.4 * Math.sin(t * 5)) + ')'; c.lineWidth = 5; c.beginPath(); c.arc(x, y, r + 5, 0, 6.2832); c.stroke(); mapHit.push({ id: z.id, x: x, y: y, r: r + 10 }); }
-      else if (adj) { c.strokeStyle = 'rgba(245,196,81,.55)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r + 4, 0, 6.2832); c.stroke(); }
+      if (adj) { c.strokeStyle = 'rgba(245,196,81,.55)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r + 4, 0, 6.2832); c.stroke(); }
       if (z.id === cur) { c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r + 5 + Math.sin(t * 4) * 1.5, 0, 6.2832); c.stroke(); }
       c.font = Math.round(r * 0.95) + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
       c.fillText(z.brume ? '☠️' : z.visited ? b1.icon : '❓', x, y + 1);
@@ -547,23 +539,17 @@ import { PRESETS, presetById } from '../../shared/presets';
       if (nCh) { c.font = '700 13px system-ui'; c.fillStyle = '#ffe07a'; c.shadowColor = '#000'; c.shadowBlur = 4; c.fillText('🎁' + (nCh > 1 ? '×' + nCh : ''), x + r * 0.78, y - r * 0.78); c.shadowBlur = 0; }
     });
   }
-  function mapPick(e) {
-    if (mapKind !== 'border' || UI.mode !== 'map') return null;
-    var rc = el.mapc.getBoundingClientRect(), x = e.clientX - rc.left, y = e.clientY - rc.top, best = null;
-    mapHit.forEach(function (h) { if (Math.hypot(h.x - x, h.y - y) < h.r && (!best || Math.hypot(h.x - x, h.y - y) < Math.hypot(best.x - x, best.y - y))) best = h; });
-    return best ? best.id : null;
-  }
-  function travel(zid) {
+  /** au bout d'un chemin : fondu au noir puis entrée directe dans la zone de la pancarte */
+  UI.travelPath = function (zid) {
     var z = G.world.zones[zid];
-    mapKind = 'leaving';      // un second toucher pendant le fondu ne lance pas un deuxième voyage
     el.fade.style.opacity = 1; Sfx.play('travel');
     setTimeout(function () {
-      closeAllPanels(); UI.mode = 'play';
+      if (UI.mode === 'map' || UI.mode === 'bag' || UI.mode === 'power') { closeAllPanels(); UI.mode = 'play'; }
       P.travelTo(zid);
       UI.toast('📍 ' + z.name, '');
       setTimeout(function () { el.fade.style.opacity = 0; }, 150);
     }, 320);
-  }
+  };
 
   // ---------- Discussion : tchat de zone, assemblée et Conseil (même fenêtre) ----------
   function visible(l) {
@@ -631,7 +617,6 @@ import { PRESETS, presetById } from '../../shared/presets';
   };
   function openCouncil() {
     if (!me.alive) return;
-    if (UI.mode === 'map' && mapKind === 'border') P.returnFromBorder();
     closeAllPanels(); UI.mode = 'council'; lastCouncilKey = ''; packMode = false;
     el.council.classList.add('on'); renderCouncil(true);
   }
@@ -879,7 +864,7 @@ import { PRESETS, presetById } from '../../shared/presets';
     if (Z.brume) w = '☠️ La Brume te ronge : quitte la zone !';
     else if (H.heat) w = '🔥 Chaleur extrême !';
     else if (H.swimming) w = '🌊 Tu nages';
-    else if (H.border && me.alive) w = '🧭 Frontière proche';
+    else if (H.border && me.alive) w = '🧭 Chemin vers ' + H.border;
     else if (G.brumeNext && G.brumeNext.indexOf(G.viewZone) >= 0) w = '⚠️ Cette zone sera engloutie à l\'aube !';
     el.warn.textContent = w;
     el.vig.className = me.hurtFlash > 0 ? 'hurt' : Z.brume ? 'brume' : H.heat ? 'heat' : (me.alive && hpr < 0.3) ? 'low' : (ph === 'night' && me.form !== 'wolf') ? 'night' : '';

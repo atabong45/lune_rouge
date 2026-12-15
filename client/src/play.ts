@@ -17,7 +17,7 @@ import './render';
   var cam = { yaw: 0.6, pitch: 0.36, dist: 5.2 };
   var gather = null, acc10 = 0, camPos = null, ambAcc = 0, mvAcc = 0, lastSent = { x: 1e9, z: 0, yaw: 0, f: 0 }, pendingZone = null;
   P.input = { mx: 0, mz: 0, sprint: false };
-  P.hud = { label: null, labelOk: true, gather: 0, border: false, brume: false, heat: false, swimming: false, near: { forge: false, fire: false } };
+  P.hud = { label: null, labelOk: true, gather: 0, border: '', brume: false, heat: false, swimming: false, near: { forge: false, fire: false } };
   P.cam = cam;
   var BASE_SPEED = 4.3, SPRINT = 1.55;
   var F = { MOVE: 1, SPRINT: 2, SWIM: 4, ROLL: 8, SWING: 16, GL: 32, GT: 64, GO: 128, HOWL: 256, EAT: 512 };
@@ -564,10 +564,6 @@ import './render';
   P.transform = function () { if (me.alive && me.camp === 'loups') send({ t: 'tf' }); };
   P.power = function (id) { if (me.alive) send({ t: 'power', id: id }); };
   P.travelTo = function (zid) { me.mapLock = true; flushMove(true); send({ t: 'travel', to: zid }); setTimeout(function () { if (me && zone && zone.id !== zid) me.mapLock = false; }, 1500); };
-  P.returnFromBorder = function () {
-    var a = Math.atan2(me.z, me.x), rb = T.radiusAt(a);
-    me.x = Math.cos(a) * (rb - 9.5); me.z = Math.sin(a) * (rb - 9.5); me.borderCd = 8; me.mapLock = false;
-  };
   P.effects = function () { return me && me.fxAll ? me.fxAll : []; };
 
   function flushMove(force) {
@@ -651,12 +647,18 @@ import './render';
     // dangers (les dégâts sont appliqués par l'hôte, ici seulement l'affichage)
     var h = T.height(me.x, me.z);
     P.hud.swimming = swimming; P.hud.heat = !!(T.lava && (T.inLava(me.x, me.z) || T.heat(me.x, me.z))); P.hud.brume = !!zone.brume;
-    // frontière
-    var d = Math.hypot(me.x, me.z), rb = T.radiusAt(Math.atan2(me.z, me.x));
-    P.hud.border = d > rb - 15;
-    if (d > rb - 5 && me.borderCd <= 0 && md === 'play' && !frozen) {
-      if (G.phase === 'assembly') { me.borderCd = 4; toast('Les portes du village s\'ouvrent à la fin de l\'assemblée.', 'warn'); }
-      else { me.mapLock = true; LR.UI.openMap('border'); }
+    // frontière : on ne change de zone qu'au bout d'un chemin (entrée directe dans la zone de la pancarte) ;
+    // ailleurs, le bord de la zone arrête simplement le joueur (tryPlace), sans message
+    var nearEx = T.exitAt(me.x, me.z, 15);
+    P.hud.border = nearEx >= 0 ? G.world.zones[nearEx].name : '';
+    if (nearEx >= 0 && me.borderCd <= 0 && !me.mapLock && md === 'play' && !frozen && G.phase !== 'council') {
+      var ex = T.exitAt(me.x, me.z, 5);
+      if (ex >= 0) {
+        me.borderCd = 3;
+        if (G.phase === 'assembly') toast('Les portes du village s\'ouvrent à la fin de l\'assemblée.', 'warn');
+        else if (G.world.zones[ex].brume && !zone.brume) toast('☠️ La Brume a englouti ' + G.world.zones[ex].name + ' : ce chemin est fermé.', 'warn');
+        else { me.mapLock = true; LR.UI.travelPath(ex); }
+      }
     }
     acc10 += dt;
     if (acc10 > 0.1) { acc10 = 0; var it = findInteract(); P.hud.label = it ? it.label : null; P.hud.labelOk = it ? it.ok : true; P.hud.near = stationNear(); }

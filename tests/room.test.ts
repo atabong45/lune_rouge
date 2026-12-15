@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Room } from '../core/room';
-import { Rules as R } from '../core/index';
+import { Rules as R, terrainOf } from '../core/index';
+import type { Game, Player } from '../core/index';
 import type { ServerMsg } from '../shared/protocol';
 import { validateClientMsg } from '../shared/protocol';
 
@@ -15,6 +16,11 @@ function mk(humans: number, n: number, pick?: (r: Room) => boolean, extra: objec
 }
 const evs = (msgs: ServerMsg[], k: string) => msgs.flatMap((m) => (m.t === 'e' ? m.ev.filter((e) => e.k === k) : []));
 const skipTo = (room: Room, phase: string): void => { let g = 0; while (room.G.phase !== phase && g++ < 100000) room.step(0.05); };
+/** pose le joueur au bout du chemin de sa zone qui mène vers `to` (`back` mètres avant le bord) */
+const atPath = (G: Game, p: Player, to: number, back = 3): void => {
+  const T = terrainOf(G.world, G.world.zones[p.zone]), e = T.exitTo(to)!, rb = T.radiusAt(e.a);
+  p.x = Math.cos(e.a) * (rb - back); p.z = Math.sin(e.a) * (rb - back);
+};
 
 describe('Room : vues par joueur', () => {
   it('un villageois ne reçoit jamais le rôle d\'un autre ni le canal de la meute', () => {
@@ -39,7 +45,7 @@ describe('Room : vues par joueur', () => {
     run(0.5); room.intent(0, { t: 'say', text: 'GLOBAL1 bonjour' }); run(0.5);
     expect(JSON.stringify(inbox[1]).includes('GLOBAL1')).toBe(true);
     skipTo(room, 'day'); run(0.3);
-    const to = G.world.zones[0].neighbors[0]; G.players[1].x = 0; G.players[1].z = G.world.zones[0].R * 0.9;
+    const to = G.world.zones[0].neighbors[0]; atPath(G, G.players[1], to);
     room.intent(1, { t: 'travel', to }); run(0.5);
     expect(G.players[1].zone).toBe(to);
     room.intent(0, { t: 'say', text: 'LOCAL2 il y a quelqu\'un' }); run(0.5);
@@ -144,7 +150,7 @@ describe('Room : arrivée dans une zone (retours du 14/12)', () => {
     const { room, run } = mk(1, 8); const G = room.G;
     skipTo(room, 'day'); run(0.3);
     const me = G.players[0], to = G.world.zones[0].neighbors[0];
-    me.x = 0; me.z = G.world.zones[0].R * 0.9;
+    atPath(G, me, to);
     room.intent(0, { t: 'travel', to }); expect(me.zone).toBe(to);
     const x0 = me.x;
     for (let i = 0; i < 5; i++) { room.intent(0, { t: 'mv', x: me.x + 0.3, z: me.z, yaw: 0, f: 0 }); run(0.1); }
@@ -183,3 +189,41 @@ describe('Room : tchat (vérification du 15/12)', () => {
   });
 });
 
+describe('Room : chemins entre les zones (retours du 15/12 après-midi)', () => {
+  it('on ne change de zone qu\'au bout d\'un chemin, et on arrive au bout du chemin du retour', () => {
+    const { room, inbox, run } = mk(1, 8); const G = room.G;
+    skipTo(room, 'day'); run(0.3);
+    const me = G.players[0], to = G.world.zones[0].neighbors[0], T0 = terrainOf(G.world, G.world.zones[0]);
+    // au centre : refusé
+    me.x = 0; me.z = 0; room.intent(0, { t: 'travel', to }); expect(me.zone).toBe(0);
+    // au bord, mais loin de tout chemin : refusé
+    let a = 0, best = -1;
+    for (let q = 0; q < 360; q++) {
+      const aa = q / 360 * 6.2832, x = Math.cos(aa) * (T0.radiusAt(aa) - 2), z = Math.sin(aa) * (T0.radiusAt(aa) - 2);
+      const d = Math.min(...T0.exits.map((e) => Math.abs(Math.atan2(Math.sin(aa - e.a), Math.cos(aa - e.a))) * T0.radiusAt(aa)));
+      if (d > best && T0.exitAt(x, z, 5) < 0) { best = d; a = aa; }
+    }
+    expect(best).toBeGreaterThan(20);
+    me.x = Math.cos(a) * (T0.radiusAt(a) - 2); me.z = Math.sin(a) * (T0.radiusAt(a) - 2);
+    room.intent(0, { t: 'travel', to }); expect(me.zone).toBe(0);
+    run(0.1); expect(JSON.stringify(evs(inbox[0], 'toast'))).toContain('chemin');
+    // au bout du chemin : on entre directement
+    atPath(G, me, to); room.intent(0, { t: 'travel', to }); expect(me.zone).toBe(to);
+    // et on arrive au bout du chemin qui revient vers la zone quittée
+    const T1 = terrainOf(G.world, G.world.zones[to]), back = T1.exitTo(0)!, rb = T1.radiusAt(back.a);
+    expect(Math.hypot(me.x - Math.cos(back.a) * (rb - 13), me.z - Math.sin(back.a) * (rb - 13))).toBeLessThan(20);
+    // le chemin d'à côté mène bien vers une autre zone que celle du chemin du retour
+    expect(T1.exitAt(Math.cos(back.a) * (rb - 2), Math.sin(back.a) * (rb - 2), 5)).toBe(0);
+  });
+  it('un bot qui change de zone arrive au bout du chemin venant de la zone quittée', () => {
+    const { room, run } = mk(1, 8); const G = room.G;
+    skipTo(room, 'day'); run(0.2);
+    const bot = G.players.find((p) => !p.human && p.alive && p.zone === 0)!;
+    const to = G.world.zones[0].neighbors[0];
+    (room as unknown as { sim: (z: number) => unknown }).sim(to);     // la zone d'arrivée est simulée (un humain la regarde)
+    (R as unknown as { travel: (g: Game, p: Player, d: number, t: number) => void }).travel(G, bot, to, 0.1); run(0.5);
+    expect(bot.zone).toBe(to);
+    const T1 = terrainOf(G.world, G.world.zones[to]), back = T1.exitTo(0)!, rb = T1.radiusAt(back.a);
+    expect(Math.hypot(bot.x - Math.cos(back.a) * (rb - 13), bot.z - Math.sin(back.a) * (rb - 13))).toBeLessThan(30);
+  });
+});

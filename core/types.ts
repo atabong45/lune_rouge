@@ -68,5 +68,8 @@ export interface Terrain {
   height(x: number, z: number): number; radiusAt(a: number): number; inLava(x: number, z: number): boolean; heat(x: number, z: number): boolean;
   land(x: number, z: number): boolean; slope(x: number, z: number): number; biomeAt(x: number, z: number): string;
   lava: { x: number; z: number; y: number; rimR: number } | null;
+  /** chemins vers les zones voisines (angle depuis le centre de la zone) */
+  exits: { to: number; a: number }[]; EXIT_HALF: number;
+  exitAt(x: number, z: number, margin: number, half?: number): number; exitTo(to: number): { to: number; a: number } | null;
 }
 export interface NewGameOpts { seed?: number; n?: number; cfg?: CfgInput; humans?: { name: string }[]; name?: string; role?: string; autoplay?: boolean; headless?: boolean }
