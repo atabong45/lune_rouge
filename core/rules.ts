@@ -922,7 +922,11 @@ import './world';
     var glob = R.globalChat(G);
     G.say(h.id, text, 'chat');
     var n = norm(text), al = alive(G), L = al.filter(function (p) { return !p.human && p.transit <= 0 && (glob || p.zone === h.zone); });
-    if (!L.length) return 'alone';
+    if (!L.length) {
+      // « personne ne t'entend » seulement s'il n'y a vraiment personne : les autres joueurs humains comptent aussi
+      var heard = al.some(function (p) { return p.id !== h.id && p.transit <= 0 && (glob || p.zone === h.zone); });
+      return heard ? true : 'alone';
+    }
     function reply(b, txt, d) { G.speechQ.push({ t: d || rng.range(1.2, 3.2), id: b.id, fn: function () { G.say(b.id, txt, 'chat'); } }); }
     if (G.hooks.aiHear) {
       // l'IA analyse la phrase en actes de parole (core/ai/social/parser.ts) et fait réagir les bots ;

@@ -587,7 +587,7 @@ import './render';
     if (md === 'play' && !me.mapLock && !frozen) { ix = P.input.mx; iz = P.input.mz; }
     var l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; l = 1; }
     var swimming = T.height(me.x, me.z) < -0.7;
-    var maxStam = 100 * st.endu * mods.endu;
+    var maxStam = st.endu * mods.endu;      // st.endu vaut déjà 100 + les bonus d'armure (ce n'est pas un multiplicateur)
     if (me.stamina <= 0.5) me.winded = true; else if (me.stamina >= maxStam * D.SPRINT_MIN) me.winded = false;
     // au tactile, le sprint ne part qu'après une demi-seconde stick au bord (plus de sprint par accident)
     me.edgeT = P.input.touch && l > 0.93 ? (me.edgeT || 0) + dt : 0;

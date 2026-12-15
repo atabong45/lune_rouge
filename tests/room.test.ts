@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Room } from '../core/room';
+import { Rules as R } from '../core/index';
 import type { ServerMsg } from '../shared/protocol';
 import { validateClientMsg } from '../shared/protocol';
 
@@ -152,4 +153,33 @@ describe('Room : arrivée dans une zone (retours du 14/12)', () => {
     run(0.3); room.intent(0, { t: 'atk', yaw: 0 }); run(0.05);
     expect(me.iframes).toBeLessThanOrEqual(0);
   });
+  it('l\'endurance plafonne à 100 (et non 10 000) et se vide en courant', () => {
+    const { room, run } = mk(1, 8); const G = room.G;
+    skipTo(room, 'day'); run(5);
+    const me = G.players[0], c = (room as unknown as { clients: Map<number, { stam: number }> }).clients.get(0)!;
+    expect(c.stam).toBeLessThanOrEqual(R.statsOf(me).endu + 0.01);
+    expect(c.stam).toBeGreaterThan(90);
+    const s0 = c.stam;
+    me.x = 0; me.z = 0;
+    for (let i = 0; i < 20; i++) { room.intent(0, { t: 'mv', x: me.x + 0.6, z: me.z, yaw: 0, f: 1 }); run(0.1); }     // 6 m/s : au-dessus de la marche
+    expect(c.stam).toBeLessThan(s0 - 10);
+  });
 });
+
+describe('Room : tchat (vérification du 15/12)', () => {
+  const logs = (msgs: ServerMsg[]) => msgs.flatMap((m) => (m.t === 'log' ? m.l : []));
+  const toasts = (msgs: ServerMsg[]) => msgs.flatMap((m) => (m.t === 'e' ? m.ev.filter((e) => e.k === 'toast').map((e) => String((e as { text?: string }).text)) : []));
+  it('le jour, seul qui est dans la zone lit ; deux humains seuls ne reçoivent pas « Personne ne t\'entend »', () => {
+    const { room, inbox, run } = mk(4, 4); const G = room.G;
+    skipTo(room, 'day'); run(0.3);
+    const [a, b, c, d] = G.players, z = G.world.zones[0].neighbors[0];
+    expect(G.players.every((p) => p.human)).toBe(true);
+    a.zone = b.zone = 0; c.zone = d.zone = z; a.transit = b.transit = c.transit = d.transit = 0; run(0.3);
+    for (const i of [0, 1, 2, 3]) inbox[i].length = 0;
+    room.intent(0, { t: 'say', text: 'coucou la zone' }); run(0.3);
+    expect(logs(inbox[1]).some((l) => l.text === 'coucou la zone')).toBe(true);
+    expect(logs(inbox[2]).some((l) => l.text === 'coucou la zone')).toBe(false);
+    expect(toasts(inbox[0]).some((t) => t.includes('Personne'))).toBe(false);
+  });
+});
+

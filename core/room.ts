@@ -168,7 +168,12 @@ export class Room {
       case 'tf': this.transform(c, me); break;
       case 'travel': this.travel(c, me, m.to); break;
       case 'vote': if (R.humanVote(G, m.id, me)) this.pushEv(c, { k: 'sfx', s: 'vote' }); break;
-      case 'say': { const r = R.humanSay(G, m.text, me); if (r === 'alone') this.toast(c, 'Personne ne t\'entend ici.', 'warn'); break; }
+      case 'say': {
+        const r = R.humanSay(G, m.text, me);
+        if (r === 'alone') this.toast(c, 'Personne ne t\'entend ici.', 'warn');
+        else if (r === false && me.alive && !G.over) this.toast(c, 'Message non envoyé : attends un instant entre deux messages.', 'warn');
+        break;
+      }
       case 'pack': if (me.camp === 'loups' && G.phase === 'night') R.packSay(G, m.text, me); break;
       case 'inspect': {
         const r = R.inspect(G, m.id, me);
@@ -204,7 +209,7 @@ export class Room {
     }
     if (G.phase !== 'night') { this.toast(c, 'Tu ne peux te transformer que la nuit.', 'warn', 'error'); return; }
     c.gather = null;
-    if (R.transform(G, me)) { R.refresh(me, G); c.stam = MAX_STAM; }
+    if (R.transform(G, me)) { R.refresh(me, G); c.stam = R.statsOf(me).endu * R.mods(G, me).endu; }
   }
   private travel(c: Client, me: Player, to: number): void {
     const G = this.G, z = G.world.zones[me.zone];
@@ -270,7 +275,7 @@ export class Room {
     const G = this.G, me = G.players[c.pid];
     if (!me.alive || G.over) return;
     const sim = this.sims.get(me.zone); if (!sim) return;
-    const mods = R.mods(G, me), st = R.statsOf(me), maxStam = MAX_STAM * st.endu * mods.endu;
+    const mods = R.mods(G, me), st = R.statsOf(me), maxStam = st.endu * mods.endu;   // st.endu vaut déjà 100 + les bonus d'armure
     for (const k of ['atkCd', 'dodgeCd', 'rollT', 'eatCd', 'arrive', 'shield', 'borderCd', 'swingT', 'eatT'] as const) if (c[k] > 0) c[k] -= dt;
     c.still += dt;
     if (G.phase === 'council') { c.gather = null; c.hitAt = -1; return; }
@@ -296,7 +301,7 @@ export class Room {
     }
     if (c.revertT > 0) {
       if (c.still < 0.25 || me.form !== 'wolf' || me.hurtT > 1) { c.revertT = 0; if (me.form === 'wolf') { c.revertWant = true; this.toast(c, 'Transformation interrompue : elle reprendra dès que tu seras immobile et à l\'abri.', 'warn'); } }
-      else { c.revertT -= dt; if (c.revertT <= 0) { R.revert(G, me); R.refresh(me, G); c.stam = Math.min(c.stam, MAX_STAM * st.endu); this.toast(c, 'Tu as repris forme humaine.', 'loot'); } }
+      else { c.revertT -= dt; if (c.revertT <= 0) { R.revert(G, me); R.refresh(me, G); c.stam = Math.min(c.stam, R.statsOf(me).endu); this.toast(c, 'Tu as repris forme humaine.', 'loot'); } }
     }
     // dangers du terrain
     c.hazT += dt;

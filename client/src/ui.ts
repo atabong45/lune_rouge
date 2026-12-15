@@ -11,7 +11,7 @@ import { PRESETS, presetById } from '../../shared/presets';
   var G = null, me = null, hooks = {};
   var $ = function (id) { return document.getElementById(id); };
   var el = {};
-  var eqTap = { u: -1, t: 0 }, packMode = false, bagTab = 'inv', bagSel = null, craftCat = 'all', lastTap = 0, hpPrev = -1, lastPhaseSoon = false, mapKind = 'view', mapHit = [], powerKind = '', lastLogId = 0, councilLogFrom = 0, endTimer = 0;
+  var eqTap = { u: -1, t: 0 }, packMode = false, bagTab = 'inv', bagSel = null, craftCat = 'all', lastTap = 0, hpPrev = -1, lastPhaseSoon = false, mapKind = 'view', mapOpenAt = 0, mapHit = [], powerKind = '', lastLogId = 0, councilLogFrom = 0, endTimer = 0;
   var feedItems = [], bannerT = 0, hudAcc = 0, mapAcc = 0, lastCouncilKey = '';
   // textes du panneau de pouvoir, par rôle
   var POWER_HINT = {
@@ -150,7 +150,11 @@ import { PRESETS, presetById } from '../../shared/presets';
     el.specFast.onclick = function () { UI.timeScale = UI.timeScale === 1 ? 3 : 1; el.specFast.textContent = UI.timeScale === 1 ? '⏩ ×3' : '⏸ ×1'; };
     LR.Tips.install();
     el.cAbst.onclick = function () { if (G && G.council) { P.send({ t: 'vote', id: -1 }); } };
-    el.map.addEventListener('pointerdown', function (e) { if (e.target === el.mapc) mapClick(e); });
+    // choix d'une zone sur la carte : un vrai toucher (appui puis relâché sur la même zone), jamais dans le premier tiers
+    // de seconde après l'ouverture, pour qu'un doigt ou un clic déjà en cours ne choisisse pas une destination à ta place
+    var mapDown = null;
+    el.map.addEventListener('pointerdown', function (e) { mapDown = e.target === el.mapc && performance.now() - mapOpenAt > 350 ? mapPick(e) : null; });
+    el.map.addEventListener('pointerup', function (e) { var z = e.target === el.mapc ? mapPick(e) : null; if (z !== null && z === mapDown) travel(z); mapDown = null; });
   };
 
   UI.attach = function (game) {
@@ -355,7 +359,7 @@ import { PRESETS, presetById } from '../../shared/presets';
     if (!G || !me) return;
     if (UI.mode !== 'play' && kind !== 'border') return;
     if (UI.mode === 'bag' || UI.mode === 'power') closeAllPanels();
-    mapKind = kind; UI.mode = 'map';
+    mapKind = kind; UI.mode = 'map'; mapOpenAt = performance.now();
     el.mapTitle.textContent = kind === 'border' ? '🧭 Frontière de la zone' : '🗺️ Carte du monde';
     el.mapClose.textContent = kind === 'border' ? 'Rester ici' : 'Fermer';
     el.mapHint.textContent = kind === 'border' ? 'Tu es au bord de la zone. Touche une zone voisine en surbrillance dorée pour t\'y rendre.' : 'Zones découvertes. La Brume (☠) dévore les zones les plus éloignées du centre.';
@@ -543,15 +547,15 @@ import { PRESETS, presetById } from '../../shared/presets';
       if (nCh) { c.font = '700 13px system-ui'; c.fillStyle = '#ffe07a'; c.shadowColor = '#000'; c.shadowBlur = 4; c.fillText('🎁' + (nCh > 1 ? '×' + nCh : ''), x + r * 0.78, y - r * 0.78); c.shadowBlur = 0; }
     });
   }
-  function mapClick(e) {
-    if (mapKind !== 'border') return;
+  function mapPick(e) {
+    if (mapKind !== 'border' || UI.mode !== 'map') return null;
     var rc = el.mapc.getBoundingClientRect(), x = e.clientX - rc.left, y = e.clientY - rc.top, best = null;
     mapHit.forEach(function (h) { if (Math.hypot(h.x - x, h.y - y) < h.r && (!best || Math.hypot(h.x - x, h.y - y) < Math.hypot(best.x - x, best.y - y))) best = h; });
-    if (!best) return;
-    travel(best.id);
+    return best ? best.id : null;
   }
   function travel(zid) {
     var z = G.world.zones[zid];
+    mapKind = 'leaving';      // un second toucher pendant le fondu ne lance pas un deuxième voyage
     el.fade.style.opacity = 1; Sfx.play('travel');
     setTimeout(function () {
       closeAllPanels(); UI.mode = 'play';

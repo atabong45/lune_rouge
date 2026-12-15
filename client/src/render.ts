@@ -252,14 +252,15 @@ import '../../core/index';
 
     // chemins vers les zones voisines : un sentier de terre battue, une trouée dans la lisière et un panneau au bout
     var paths = zone.neighbors.map(function (nb) { var Z = world.zones[nb]; return { a: Math.atan2(Z.my - zone.my, Z.mx - zone.mx), z: Z }; });
-    paths.forEach(function (p) { p.c = Math.cos(p.a); p.s = Math.sin(p.a); });
+    // le sentier ne couvre que le dernier tiers du trajet vers le bord : on ne le voit qu'en s'approchant de la frontière
+    paths.forEach(function (p) { p.c = Math.cos(p.a); p.s = Math.sin(p.a); var rbp = T.radiusAt(p.a), s0 = zone.id === 0 ? 9 : R * 0.3; p.start = rbp - (rbp - s0) / 3; });
     rt.paths = paths;
     function pathK(x, z) {
       var k = 0;
       for (var q = 0; q < paths.length; q++) {
         var p = paths[q], along = x * p.c + z * p.s, perp = Math.abs(-x * p.s + z * p.c);
-        if (along < (zone.id === 0 ? 9 : R * 0.3) || perp > 1.9) continue;
-        k = Math.max(k, smoothK(1.9, 0.9, perp) * smoothK(R * 0.3 - 2, R * 0.3 + 6, along));
+        if (along < p.start - 2 || perp > 1.9) continue;
+        k = Math.max(k, smoothK(1.9, 0.9, perp) * smoothK(p.start - 2, p.start + 5, along));
       }
       return k;
     }
@@ -495,12 +496,11 @@ import '../../core/index';
       }
       inst.mesh.instanceColor.needsUpdate = true;
     }
-    // panneaux : au bout de chaque chemin, le nom de la zone voisine (« ??? » si on n'y est jamais allé)
+    // panneaux : au bout de chaque chemin, le nom de la zone voisine
     paths.forEach(function (p) {
       var rb = T.radiusAt(p.a) - 9, x = p.c * rb - p.s * 2.7, z = p.s * rb + p.c * 2.7, h = T.height(x, z);
       if (h < 0) return;
-      var name = p.z.visited || p.z.id === 0 ? p.z.name : '???';
-      var m = signpost(name); m.position.set(x, h, z); m.rotation.y = Math.PI / 2 - p.a; rt.group.add(m);
+      var m = signpost(p.z.name); m.position.set(x, h, z); m.rotation.y = Math.PI / 2 - p.a; rt.group.add(m);
       m.traverse(function (o) { if (o.material && o.material.map) rt.disposables.push(o.material.map); });
     });
   }
