@@ -535,8 +535,6 @@ import { PRESETS, presetById } from '../../shared/presets';
       c.font = '600 11px system-ui'; c.fillStyle = '#f2f5fa'; c.shadowColor = '#000'; c.shadowBlur = 4;
       c.fillText(z.visited || z.id === 0 ? z.name : '???', x, y + r + 13); c.shadowBlur = 0;
       if (z.id === cur) { c.font = '700 11px system-ui'; c.fillStyle = '#ffe9a0'; c.fillText('Tu es ici', x, y - r - 9); }
-      var nCh = G.chestSeen && G.chestSeen[z.id] ? Object.keys(G.chestSeen[z.id]).length : 0;     // coffres fermés déjà aperçus dans cette zone
-      if (nCh) { c.font = '700 13px system-ui'; c.fillStyle = '#ffe07a'; c.shadowColor = '#000'; c.shadowBlur = 4; c.fillText('🎁' + (nCh > 1 ? '×' + nCh : ''), x + r * 0.78, y - r * 0.78); c.shadowBlur = 0; }
     });
   }
   /** au bout d'un chemin : fondu au noir puis entrée directe dans la zone de la pancarte */
@@ -683,6 +681,10 @@ import { PRESETS, presetById } from '../../shared/presets';
   UI.onBrume = function (zones) {
     Sfx.play('brume'); UI.banner('🌫️ La Brume avance', zones.length + ' zone(s) englouties');
     if (me && me.alive && zones.indexOf(G.viewZone) >= 0) UI.toast('☠️ La Brume engloutit cette zone ! Fuis vers le centre !', 'alert');
+  };
+  // un coup reçu ferme toutes les fenêtres pour qu'on voie le combat (le texte en cours dans le tchat est gardé)
+  UI.onHit = function () {
+    if (UI.mode === 'bag' || UI.mode === 'map' || UI.mode === 'power' || UI.mode === 'chat' || UI.mode === 'help' || UI.mode === 'settings') closePanels();
   };
   UI.onDeath = function (cause) {
     if (!me) return;

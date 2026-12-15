@@ -440,37 +440,52 @@ import '../../core/index';
   var fireMat = null;
   M.fireMat = function () { return fireMat || (fireMat = new THREE.MeshBasicMaterial({ color: 0xff8a1a })); };
   M.chest = function () {
-    var root = new THREE.Group();
-    box(0.95, 0.5, 0.65, 0x8a5a2b, 0, 0.25, 0, root); box(0.99, 0.09, 0.69, 0xd4a017, 0, 0.1, 0, root, 0x332200);
-    box(0.1, 0.5, 0.67, 0x5e3c1c, 0.3, 0.25, 0, root); box(0.1, 0.5, 0.67, 0x5e3c1c, -0.3, 0.25, 0, root);
-    var lid = grp(0, 0.5, -0.32, root);
+    var root = new THREE.Group(), body = grp(0, 0, 0, root), K = 1.5;      // coffre 1,5 fois plus grand qu'avant : on le voit dans l'herbe
+    body.scale.setScalar(K);
+    box(0.95, 0.5, 0.65, 0x8a5a2b, 0, 0.25, 0, body); box(0.99, 0.09, 0.69, 0xf0b81c, 0, 0.1, 0, body, 0x8a6400);
+    box(0.1, 0.5, 0.67, 0xe0a81a, 0.3, 0.25, 0, body, 0x6a4a00); box(0.1, 0.5, 0.67, 0xe0a81a, -0.3, 0.25, 0, body, 0x6a4a00);
+    var lid = grp(0, 0.5, -0.32, body);
     box(0.95, 0.16, 0.65, 0x9c6a35, 0, 0.08, 0.32, lid); box(0.85, 0.1, 0.55, 0xa87840, 0, 0.2, 0.32, lid);
-    box(0.99, 0.06, 0.69, 0xd4a017, 0, 0.03, 0.32, lid, 0x332200); box(0.14, 0.18, 0.06, 0xf2c230, 0, 0.0, 0.67, lid, 0x664400);
+    box(0.99, 0.06, 0.69, 0xf0b81c, 0, 0.03, 0.32, lid, 0x8a6400); box(0.14, 0.18, 0.06, 0xffd84a, 0, 0.0, 0.67, lid, 0xa07800);
     var glowM = new THREE.MeshBasicMaterial({ color: 0xffe48a, transparent: true, opacity: 0, depthWrite: false });
-    var gl = mesh(geo('box', 0.8, 0.02, 0.5), glowM, 0, 0.5, 0, root);
-    // rayon de lumière dorée au-dessus d'un coffre fermé : on le repère de loin (une cinquantaine de mètres)
-    var beamM = new THREE.MeshBasicMaterial({ color: 0xffd45a, map: beamTex(), transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    var beam = mesh(beamGeo(), beamM, 0, 6.4, 0, root); beam.renderOrder = 2;
+    mesh(geo('box', 0.8, 0.02, 0.5), glowM, 0, 0.5, 0, body);
+    // rayon de lumière dorée au-dessus d'un coffre fermé : large, haut et hors du brouillard, on le repère de loin de jour comme de nuit
+    var beamM = new THREE.MeshBasicMaterial({ color: 0xffc83a, map: beamTex(), transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    var beam = mesh(beamGeo(), beamM, 0, 12.5, 0, root); beam.renderOrder = 2;
+    // halo doré au sol autour du coffre
+    var haloM = new THREE.MeshBasicMaterial({ color: 0xffd45a, map: haloTex(), transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    var halo = mesh(haloGeo(), haloM, 0, 0.06, 0, root); halo.rotation.x = -Math.PI / 2;
     root.userData.lid = lid; root.userData.open = 0; root.userData.target = 0; root.userData.glow = glowM;
     root.userData.setOpen = function (o, instant) { root.userData.target = o ? 1 : 0; if (instant) { root.userData.open = root.userData.target; lid.rotation.x = -1.3 * root.userData.open; } };
     root.userData.tick = function (dt, t) {
       var u = root.userData; if (u.open !== u.target) { u.open += Math.sign(u.target - u.open) * Math.min(Math.abs(u.target - u.open), dt * 3.2); var e = ease(u.open); lid.rotation.x = -1.3 * e - Math.sin(e * PI) * 0.25; glowM.opacity = Math.sin(e * PI) * 0.9; }
-      if (!u.target) { root.scale.y = 1 + Math.max(0, Math.sin(t * 2.2 + root.position.x)) * 0.03; } else root.scale.y = 1;
-      var bo = (1 - u.open) * (0.32 + 0.1 * Math.sin(t * 2.4 + root.position.z)); beamM.opacity = bo; beam.visible = bo > 0.01;
+      if (!u.target) { body.scale.y = K * (1 + Math.max(0, Math.sin(t * 2.2 + root.position.x)) * 0.03); } else body.scale.y = K;
+      var shut = 1 - u.open, bo = shut * (0.5 + 0.15 * Math.sin(t * 2.4 + root.position.z)); beamM.opacity = bo; beam.visible = bo > 0.01;
+      haloM.opacity = shut * (0.55 + 0.2 * Math.sin(t * 3 + root.position.x)); halo.visible = shut > 0.01;
       beam.rotation.y = t * 0.6;
     };
     return root;
   };
-  var beamG = null, beamT = null;
-  function beamGeo() { if (!beamG) { beamG = new THREE.CylinderGeometry(0.22, 0.5, 12, 10, 1, true); beamG.userData.shared = true; } return beamG; }
+  var beamG = null, beamT = null, haloG = null, haloT = null;
+  function beamGeo() { if (!beamG) { beamG = new THREE.CylinderGeometry(0.7, 1.5, 25, 12, 1, true); beamG.userData.shared = true; } return beamG; }
   function beamTex() {
     if (beamT) return beamT;
     var cv = document.createElement('canvas'); cv.width = 4; cv.height = 64;
     var c = cv.getContext('2d'), g = c.createLinearGradient(0, 0, 0, 64);
-    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.55, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,1)');
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.45, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,1)');
     c.fillStyle = g; c.fillRect(0, 0, 4, 64);
     beamT = new THREE.CanvasTexture(cv); beamT.userData = { shared: true };
     return beamT;
+  }
+  function haloGeo() { if (!haloG) { haloG = new THREE.PlaneGeometry(3.4, 3.4); haloG.userData.shared = true; } return haloG; }
+  function haloTex() {
+    if (haloT) return haloT;
+    var cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
+    var c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 4, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+    haloT = new THREE.CanvasTexture(cv); haloT.userData = { shared: true };
+    return haloT;
   }
   M.forge = function () {
     var g = new THREE.Group();

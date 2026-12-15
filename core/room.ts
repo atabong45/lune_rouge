@@ -310,9 +310,9 @@ export class Room {
     c.hazT += dt;
     if (c.hazT >= 0.5 && c.arrive <= 0) {
       c.hazT = 0;
-      if (sim.T.inLava(me.x, me.z)) R.damage(G, null, me, 4.5 * (1 - st.fire));
-      else if (sim.T.heat(me.x, me.z) && st.fire < 1) R.damage(G, null, me, 0.8 * (1 - st.fire));
-      if (sim.zone.brume) R.damage(G, null, me, 1.2);
+      if (sim.T.inLava(me.x, me.z)) R.damage(G, null, me, 4.5 * (1 - st.fire), 'env');
+      else if (sim.T.heat(me.x, me.z) && st.fire < 1) R.damage(G, null, me, 0.8 * (1 - st.fire), 'env');
+      if (sim.zone.brume) R.damage(G, null, me, 1.2, 'env');
     }
   }
   private routeEvents(): void {

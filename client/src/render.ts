@@ -363,7 +363,7 @@ import '../../core/index';
     // scintillements (minerais + coffres)
     var gl = [];
     C.ores.forEach(function (o) { for (var q2 = 0; q2 < 4; q2++) gl.push({ o: o, dx: (Math.random() - 0.5) * 1.6 * o.s, dy: (0.5 + Math.random() * 1.6) * o.s, dz: (Math.random() - 0.5) * 1.6 * o.s, ph: Math.random() * 6.28, sp: 1.6 + Math.random() * 1.8, c: new THREE.Color(D.ORE_COLOR[o.ore]).lerp(new THREE.Color(0xffffff), 0.35) }); });
-    C.chests.forEach(function (ch) { for (var q2 = 0; q2 < 2; q2++) gl.push({ o: ch, chest: true, dx: (Math.random() - 0.5) * 0.8, dy: 0.5 + Math.random() * 0.6, dz: (Math.random() - 0.5) * 0.6, ph: Math.random() * 6.28, sp: 1.2 + Math.random(), c: new THREE.Color(0xffe07a) }); });
+    C.chests.forEach(function (ch) { for (var q2 = 0; q2 < 2; q2++) gl.push({ o: ch, chest: true, dx: (Math.random() - 0.5) * 1.2, dy: 0.8 + Math.random() * 0.9, dz: (Math.random() - 0.5) * 0.9, ph: Math.random() * 6.28, sp: 1.2 + Math.random(), c: new THREE.Color(0xffe07a) }); });
     if (gl.length) {
       var gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(gl.length * 3), 3)); gg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(gl.length * 3), 3));
       var gp = new THREE.Points(gg, MT.glint); gp.frustumCulled = false; group.add(gp); rt.glints = gl; rt.glintGeo = gg; rt.disposables.push(gg);

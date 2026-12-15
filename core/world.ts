@@ -463,18 +463,18 @@ import './data';
 
     // ---- coffres ----
     var ci = D.SIZES[zone.sizeIdx].chests, nChest = Math.floor(ci) + (rng() < (ci % 1) ? 1 : 0);
-    // les coffres se cachent près d'un repère (arbre, filon, rive) plutôt qu'au hasard en plein champ
+    // les coffres sont posés dans des endroits dégagés (ni sous un arbre, ni dans un buisson, ni contre un filon) pour qu'on les voie de loin
     function chestScore(sp) {
-      var sc = rng(), q3, d3;
-      for (q3 = 0; q3 < c.trees.length; q3++) { d3 = Math.hypot(c.trees[q3].x - sp.x, c.trees[q3].z - sp.z); if (d3 < 1.6) return -1; if (d3 < 4) { sc += 1; break; } }
-      for (q3 = 0; q3 < c.ores.length; q3++) { d3 = Math.hypot(c.ores[q3].x - sp.x, c.ores[q3].z - sp.z); if (d3 < 1.8) return -1; if (d3 < 7) { sc += 0.8; break; } }
-      for (q3 = 0; q3 < 8; q3++) { var a3 = q3 / 8 * 6.283; if (T.height(sp.x + Math.cos(a3) * 5, sp.z + Math.sin(a3) * 5) < -0.7) { sc += 1; break; } }
-      return sc;
+      var q3, d3, open = 12;
+      for (q3 = 0; q3 < c.trees.length; q3++) { d3 = Math.hypot(c.trees[q3].x - sp.x, c.trees[q3].z - sp.z); if (d3 < 4) return -1; open = Math.min(open, d3); }
+      for (q3 = 0; q3 < c.bushes.length; q3++) { d3 = Math.hypot(c.bushes[q3].x - sp.x, c.bushes[q3].z - sp.z); if (d3 < 2.5) return -1; }
+      for (q3 = 0; q3 < c.ores.length; q3++) { d3 = Math.hypot(c.ores[q3].x - sp.x, c.ores[q3].z - sp.z); if (d3 < 3) return -1; }
+      return rng() + open / 6;      // plus c'est dégagé autour, mieux c'est
     }
     var cand = [];
-    for (i = 0; i < 24; i++) {
+    for (i = 0; i < 48; i++) {
       var sp = randPoint(0.88);
-      if (T.land(sp.x, sp.z) && T.slope(sp.x, sp.z) < 0.7 && Math.hypot(sp.x, sp.z) > 9 && !nearHut(sp)) { var scc = chestScore(sp); if (scc >= 0) cand.push({ x: sp.x, z: sp.z, sc: scc }); }
+      if (T.land(sp.x, sp.z) && T.slope(sp.x, sp.z) < 0.5 && Math.hypot(sp.x, sp.z) > 9 && !nearHut(sp)) { var scc = chestScore(sp); if (scc >= 0) cand.push({ x: sp.x, z: sp.z, sc: scc }); }
     }
     cand.sort(function (a4, b4) { return b4.sc - a4.sc; });
     cand.slice(0, 12).forEach(function (sp) { c.chestSpots.push({ x: sp.x, z: sp.z, y: T.height(sp.x, sp.z), used: false }); });

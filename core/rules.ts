@@ -214,7 +214,7 @@ import './world';
           if (G.isViewed(w.zone) && Math.hypot(o.x - w.x, o.z - w.z) > seenDist(G, w)) continue;
           if (!G.isViewed(w.zone) && !furtiveRoll(G, w, o)) continue;
           o.sawWolf[w.id] = true;
-          if (o.human) { if (G.phase !== 'night') { G.tell(o.id, '🐺 Tu reconnais ' + w.name + ' (' + D.LOOK_NAMES[w.color] + ') sous sa forme de loup !', 'alert'); ev(G, { t: 'witness', id: w.id, to: o.id }); } }
+          if (o.human) { G.tell(o.id, '🐺 Tu reconnais ' + w.name + ' (' + D.LOOK_NAMES[w.color] + ') sous sa forme de loup !', 'alert'); ev(G, { t: 'witness', id: w.id, to: o.id }); }     // de jour comme de nuit (14 m la nuit, 30 m le jour)
           else { addSus(o, w.id, 7); perceive(G, o.id, { kind: 'wolfSeen', subj: w.id }); }
         }
       }
@@ -783,11 +783,12 @@ import './world';
       }
     });
   }
-  R.damage = function (G, attacker, victim, raw) {
+  // src === 'env' : dégât du terrain (Brume, chaleur, lave), sans coup porté
+  R.damage = function (G, attacker, victim, raw, src) {
     if (!victim.alive || G.over || G.phase === 'assembly' || G.phase === 'council' || victim.safeT > 0) return;
     var st = R.statsOf(victim), dmg = raw * (1 - st.def) * R.mods(G, victim).taken;
     victim.hp -= dmg; victim.hurtT = 6;
-    ev(G, { t: 'hurt', id: victim.id, amt: dmg, from: attacker ? attacker.id : -1, zone: victim.zone, to: victim.human ? victim.id : undefined });
+    ev(G, { t: 'hurt', id: victim.id, amt: dmg, from: attacker ? attacker.id : -1, zone: victim.zone, to: victim.human ? victim.id : undefined, env: src === 'env' ? 1 : undefined });
     if (attacker && attacker !== victim) markAttack(G, attacker, victim);
     if (attacker && attacker.human && victim.camp === 'loups' && !victim.human && victim.form === 'wolf') { victim.ai.target = attacker.id; victim.ai.retarget = 10; }
     if (attacker && attacker.human) {

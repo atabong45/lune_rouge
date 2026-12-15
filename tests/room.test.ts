@@ -227,3 +227,30 @@ describe('Room : chemins entre les zones (retours du 15/12 après-midi)', () => 
     expect(Math.hypot(bot.x - Math.cos(back.a) * (rb - 13), bot.z - Math.sin(back.a) * (rb - 13))).toBeLessThan(30);
   });
 });
+
+describe('Room : retours du 15/12 après-midi', () => {
+  it('la nuit, un humain qui croise un loup transformé à moins de 14 m le reconnaît dans le tchat', () => {
+    const { room, inbox, run } = mk(1, 8, (r) => r.G.players[0].camp !== 'loups');
+    const G = room.G; skipTo(room, 'day'); run(0.2);
+    G.phase = 'night'; G.phaseT = 100;
+    const me = G.players[0], w = G.players.find((p) => p.camp === 'loups' && !p.human)!;
+    w.zone = me.zone; w.transit = 0; w.form = 'wolf'; w.x = me.x + 10; w.z = me.z;
+    me.sawWolf = {};
+    run(2);
+    expect(JSON.stringify(inbox[0])).toContain('Tu reconnais ' + w.name);
+  });
+  it('les dégâts de Brume, chaleur et lave sont marqués comme dégâts du terrain, pas les coups', () => {
+    const { room, inbox, run } = mk(1, 8); const G = room.G;
+    skipTo(room, 'day'); run(0.2);
+    const me = G.players[0], z = G.world.zones[me.zone];
+    z.brume = true; run(1.2); z.brume = false;
+    const env = evs(inbox[0], 'hurt').filter((e) => (e as { me?: number }).me);
+    expect(env.length).toBeGreaterThan(0);
+    expect(env.every((e) => (e as { env?: number }).env === 1)).toBe(true);
+    inbox[0].length = 0; me.iframes = 0; me.safeT = 0;
+    const bot = G.players.find((p) => !p.human && p.alive)!;
+    R.damage(G, bot, me, 2); run(0.1);
+    const hit = evs(inbox[0], 'hurt').filter((e) => (e as { me?: number }).me);
+    expect(hit.length).toBe(1); expect((hit[0] as { env?: number }).env).toBeUndefined();
+  });
+});

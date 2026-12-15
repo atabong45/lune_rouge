@@ -142,6 +142,7 @@ import './render';
     if (k === 'hurt') {
       if (e.me) {
         me.hurtFlash = 0.25; me.hurtA = 1; Sfx.play('hurt', 1, 0.12); FX.shake(Math.min(0.6, 0.12 + e.amt * 0.04)); gather = null;
+        if (!e.env && LR.UI && LR.UI.onHit) LR.UI.onHit();      // un coup reçu (joueur, loup, bot, animal) ferme les fenêtres ; pas la Brume ni la chaleur
         if (e.kbx !== undefined) { me.kbx = (me.kbx || 0) + e.kbx; me.kbz = (me.kbz || 0) + e.kbz; FX.kick(e.kbx, e.kbz, 0.18 + Math.min(0.25, e.amt * 0.02)); }
         if (e.amt >= 2) { FX.stop(0.05); FX.haptic(e.amt >= 6 ? 70 : 40); }
         if (e.amt >= 1) FX.text(me.x, T.height(me.x, me.z) + 2.2, me.z, '-' + Math.round(e.amt), '#ff6a5c');
@@ -186,7 +187,7 @@ import './render';
     if (k === 'gdone') { gather = null; if (e.got && e.got.length) { toast(e.got.join(', '), 'loot'); if (e.kind === 'tree' || e.kind === 'ore') Sfx.play('loot', 0.6); } return; }
     if (k === 'hitres') return;
     if (k === 'obj') return objEvent(e);
-    if (k === 'chest') { forgetChest(G.viewZone, e.i); o = rt.C.chests[e.i]; if (o) { o.x = e.x; o.z = e.z; o.y = T.height(e.x, e.z); o.open = false; rt.refreshChest(o); buildGrid(); } return; }
+    if (k === 'chest') { o = rt.C.chests[e.i]; if (o) { o.x = e.x; o.z = e.z; o.y = T.height(e.x, e.z); o.open = false; rt.refreshChest(o); buildGrid(); } return; }
     if (k === 'struct') {
       o = { id: e.s.id, k: e.s.k, x: e.s.x, z: e.s.z, y: T.height(e.s.x, e.s.z), perm: e.s.perm, until: e.s.until };
       rt.C.structs.push(o); rt.addStruct(o); addGridObj(o, 0.95); Sfx.at('place', dist2me(o)); FX.burst(o.x, o.y + 0.3, o.z, { n: 14, color: 0xd9d2c0, speed: 2.5, up: 2, grav: 3, size: 0.24, life: 0.6 });
@@ -221,19 +222,16 @@ import './render';
       o.alive = false; rt.refresh(o); rt.wobble(o, 1); if (vol > 0) { Sfx.play('rustle', vol); Sfx.play('pick', vol); }
       FX.burst(o.x, o.y + 0.7, o.z, { n: 12, colors: [0xd4203f, 0x3a8a36, 0x4a9e42], speed: 2.2, up: 2.8, size: 0.13, life: 0.6, spread: 0.8 });
     } else if (kind === 'chest') {
-      o.open = true; rt.refreshChest(o); forgetChest(G.viewZone, e.i); if (vol > 0) Sfx.play('chest', vol);
+      o.open = true; rt.refreshChest(o); if (vol > 0) Sfx.play('chest', vol);
       FX.burst(o.x, o.y + 0.7, o.z, { n: 26, colors: [0xffe07a, 0xfff6c8, 0xffb830], glow: true, speed: 2.4, up: 4.5, grav: 5, size: 0.13, life: 1.1, spread: 0.5 });
     }
   }
-  // Coffres aperçus : la carte les montre par zone ; un petit tintement quand on passe à moins de 20 m d'un coffre fermé
-  function forgetChest(zid, i) { var s = G.chestSeen && G.chestSeen[zid]; if (s) delete s[i]; }
+  // un petit tintement quand on passe à moins de 20 m d'un coffre fermé
   function chestHints() {
     if (!rt) return;
-    var seen = (G.chestSeen = G.chestSeen || {}), zs = seen[G.viewZone] || (seen[G.viewZone] = {});
-    rt.C.chests.forEach(function (o, i) {
-      if (o.open) { o._near = false; delete zs[i]; return; }
+    rt.C.chests.forEach(function (o) {
+      if (o.open) { o._near = false; return; }
       var d = Math.hypot(o.x - me.x, o.z - me.z);
-      if (d < 45) zs[i] = true;
       if (d < 20 && !o._near) { o._near = true; Sfx.play('twinkle', 0.7); }
       else if (d > 28) o._near = false;
     });
@@ -286,7 +284,7 @@ import './render';
     rt.C.ores.forEach(function (o) { add(o, 0.95 * o.s); });
     rt.C.huts.forEach(function (h) { add(h, 2.3 * h.s); });
     rt.C.structs.forEach(function (s) { add(s, 0.95); });
-    rt.C.chests.forEach(function (c) { add(c, 0.6); });
+    rt.C.chests.forEach(function (c) { add(c, 0.85); });
   }
   function addGridObj(o, r) { var k = Math.floor(o.x / 8) + ',' + Math.floor(o.z / 8); (grid[k] = grid[k] || []).push({ o: o, x: o.x, z: o.z, r: r }); }
   function blockedAt(x, z, rad) {

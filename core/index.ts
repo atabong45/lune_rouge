@@ -20,7 +20,7 @@ export const Inv: any = LR.Inv;
 /** Moteur de règles hérité ; les signatures utiles sont décrites ci-dessous. */
 export const Rules: {
   newGame(opts: NewGameOpts): Game; step(G: Game, dt: number): void;
-  damage(G: Game, attacker: Player | null, victim: Player, raw: number): void;
+  damage(G: Game, attacker: Player | null, victim: Player, raw: number, src?: 'env'): void;
   statsOf(p: Player): { hp: number; def: number; spd: number; force: number; luck: number; vis: number; endu: number; fire: number };
   tiersOf(p: Player): number[]; refresh(p: Player, G?: Game): void; mods(G: Game, p: Player): EffectMods; effects(G: Game, p: Player): ActiveEffect[];
   addEffect(G: Game, p: Player, id: string, level: number, dur: number, src?: string): ActiveEffect | null;

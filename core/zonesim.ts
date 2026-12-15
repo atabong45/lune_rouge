@@ -58,7 +58,7 @@ export class ZoneSim {
     C.ores.forEach((o: any) => this.addGrid(o, 0.95 * o.s));
     C.huts.forEach((h: any) => this.addGrid(h, 2.3 * h.s));
     C.structs.forEach((s: any) => this.addGrid(s, 0.95));
-    C.chests.forEach((c: any) => this.addGrid(c, 0.6));
+    C.chests.forEach((c: any) => this.addGrid(c, 0.85));
   }
   private addGrid(o: any, r: number): void { const k = Math.floor(o.x / 8) + ',' + Math.floor(o.z / 8); (this.grid[k] = this.grid[k] || []).push({ o, x: o.x, z: o.z, r }); }
   blockedAt(x: number, z: number, rad: number): boolean {
